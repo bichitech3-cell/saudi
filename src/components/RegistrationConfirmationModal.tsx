@@ -1,6 +1,6 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { WorkerRecord } from '../types';
-import { ShieldCheck, Printer, CheckCircle2, Download, X } from 'lucide-react';
+import { ShieldCheck, Printer, CheckCircle2, Copy, Check, X } from 'lucide-react';
 
 interface ModalProps {
   worker: WorkerRecord;
@@ -8,8 +8,16 @@ interface ModalProps {
 }
 
 export const RegistrationConfirmationModal: React.FC<ModalProps> = ({ worker, onClose }) => {
+  const [copied, setCopied] = useState(false);
+
   const handlePrint = () => {
     window.print();
+  };
+
+  const handleCopyId = () => {
+    navigator.clipboard.writeText(worker.id);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2500);
   };
 
   return (
@@ -19,7 +27,7 @@ export const RegistrationConfirmationModal: React.FC<ModalProps> = ({ worker, on
         <div className="bg-[#006A4E] text-white px-6 py-4 flex justify-between items-center print:hidden">
           <div className="flex items-center space-x-2">
             <CheckCircle2 className="w-6 h-6 text-amber-400" />
-            <h3 className="font-bold text-lg">Registration Successful</h3>
+            <h3 className="font-bold text-lg">Registration Successful!</h3>
           </div>
           <button onClick={onClose} className="text-emerald-100 hover:text-white">
             <X className="w-6 h-6" />
@@ -36,21 +44,37 @@ export const RegistrationConfirmationModal: React.FC<ModalProps> = ({ worker, on
               NIGERIAN WORKERS IN SAUDI ARABIA PORTAL
             </h2>
             <p className="text-xs text-slate-600 font-medium">
-              National Workers Welfare Registration Certificate
+              Official Worker Registration Certificate
             </p>
           </div>
 
           {/* Registration Number Highlight */}
-          <div className="bg-emerald-50 border-2 border-[#006A4E]/30 p-4 rounded-xl flex items-center justify-between">
+          <div className="bg-emerald-50 border-2 border-[#006A4E]/40 p-5 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
-              <div className="text-xs text-[#006A4E] font-bold uppercase tracking-wider">Unique Registration Identification Number</div>
-              <div className="text-2xl font-black text-slate-900 tracking-wider font-mono">{worker.id}</div>
+              <div className="text-xs text-[#006A4E] font-bold uppercase tracking-wider">
+                Your Automatic Registration Number
+              </div>
+              <div className="text-2xl sm:text-3xl font-black text-slate-900 tracking-wider font-mono mt-1">
+                {worker.id}
+              </div>
+              <p className="text-[11px] text-slate-600 mt-1">
+                Save or write down this number. Use it anytime to check your status or log in.
+              </p>
             </div>
-            <div className="text-right">
-              <span className="bg-emerald-600 text-white text-xs px-3 py-1 rounded-full font-bold">
-                {worker.status}
-              </span>
-              <div className="text-[11px] text-slate-500 mt-1">Date: {worker.registrationDate}</div>
+            <div className="flex sm:flex-col items-end justify-between gap-2">
+              <button
+                onClick={handleCopyId}
+                className="print:hidden bg-white hover:bg-emerald-100 text-[#006A4E] border border-[#006A4E]/30 px-3 py-1.5 rounded-lg text-xs font-bold flex items-center shadow-sm transition-colors"
+              >
+                {copied ? <Check className="w-3.5 h-3.5 mr-1 text-emerald-600" /> : <Copy className="w-3.5 h-3.5 mr-1" />}
+                {copied ? 'Copied!' : 'Copy Number'}
+              </button>
+              <div className="text-right">
+                <span className="bg-emerald-600 text-white text-xs px-3 py-1 rounded-full font-bold">
+                  {worker.status}
+                </span>
+                <div className="text-[11px] text-slate-500 mt-1">Date: {worker.registrationDate}</div>
+              </div>
             </div>
           </div>
 

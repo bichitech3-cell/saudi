@@ -16,6 +16,10 @@ async function startServer() {
   let incidents: WelfareIncident[] = [...INITIAL_INCIDENTS];
   let admins: AdminUser[] = [...INITIAL_ADMINS];
   let auditLogs: AuditLog[] = [...INITIAL_AUDIT_LOGS];
+  let nextWorkerSeq = workers.reduce((max, w) => {
+    const num = parseInt(w.id.split('-').pop() || '0', 10);
+    return Number.isNaN(num) ? max : Math.max(max, num);
+  }, 0) + 1;
 
   // Helper to add audit log
   const logAudit = (adminName: string, action: string, details: string, targetId?: string, ip = '127.0.0.1') => {
@@ -88,8 +92,18 @@ async function startServer() {
   app.post('/api/workers', (req, res) => {
     try {
       const data = req.body;
-      const count = workers.length + 1;
-      const id = `NWSA-2026-${count.toString().padStart(6, '0')}`;
+      const passportNo = data.travel?.passportNumber?.trim();
+      if (passportNo) {
+        const duplicate = workers.find(w => w.travel.passportNumber.trim().toLowerCase() === passportNo.toLowerCase());
+        if (duplicate) {
+          return res.status(409).json({
+            error: `A worker with Passport Number ${passportNo} is already registered (Registration ID: ${duplicate.id}).`
+          });
+        }
+      }
+
+      const year = new Date().getFullYear();
+      const id = `NWSA-${year}-${(nextWorkerSeq++).toString().padStart(6, '0')}`;
       
       // Calculate age if DOB provided
       let age = 30;

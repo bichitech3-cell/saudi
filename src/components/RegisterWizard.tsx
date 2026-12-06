@@ -25,13 +25,7 @@ const SAUDI_CITIES = [
   { city: 'Other City', region: 'Other Region' },
 ];
 
-export const RegisterWizard: React.FC = () => {
-  const [currentStep, setCurrentStep] = useState(1);
-  const [loading, setLoading] = useState(false);
-  const [successWorker, setSuccessWorker] = useState<WorkerRecord | null>(null);
-  const [errorMsg, setErrorMsg] = useState('');
-
-  const [formData, setFormData] = useState({
+const createInitialFormState = () => ({
     personal: {
       surname: '',
       firstName: '',
@@ -126,6 +120,13 @@ export const RegisterWizard: React.FC = () => {
     },
     declarationSigned: false,
   });
+
+export const RegisterWizard: React.FC = () => {
+  const [currentStep, setCurrentStep] = useState(1);
+  const [loading, setLoading] = useState(false);
+  const [successWorker, setSuccessWorker] = useState<WorkerRecord | null>(null);
+  const [errorMsg, setErrorMsg] = useState('');
+  const [formData, setFormData] = useState(createInitialFormState);
 
   const updateSection = (section: string, field: string, value: any) => {
     setFormData(prev => ({
@@ -241,7 +242,11 @@ export const RegisterWizard: React.FC = () => {
       {successWorker && (
         <RegistrationConfirmationModal
           worker={successWorker}
-          onClose={() => setSuccessWorker(null)}
+          onClose={() => {
+            setSuccessWorker(null);
+            setFormData(createInitialFormState());
+            setCurrentStep(1);
+          }}
         />
       )}
 
