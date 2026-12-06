@@ -1,0 +1,6 @@
+{
+  "name": "Nigerian Workers in Saudi Arabia Portal",
+  "description": "National Workers Registration, Welfare, and Emergency Contact Management Portal",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

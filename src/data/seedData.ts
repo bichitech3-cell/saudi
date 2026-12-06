@@ -1,0 +1,135 @@
+import { WorkerRecord, WelfareIncident, AdminUser, AuditLog } from '../types';
+
+export const INITIAL_WORKERS: WorkerRecord[] = [
+  {
+    id: 'NWSA-2026-000001',
+    personal: {
+      surname: 'Okafor',
+      firstName: 'Chinedu',
+      otherNames: 'Emmanuel',
+      gender: 'Male',
+      dateOfBirth: '1988-05-14',
+      age: 38,
+      maritalStatus: 'Married',
+      nationality: 'Nigerian',
+      stateOfOrigin: 'Anambra',
+      lga: 'Nnewi North',
+      townOfOrigin: 'Nnewi',
+      passportPhoto: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80',
+      preferredLanguage: 'English',
+      disabilityAssistance: 'None',
+    },
+    travel: {
+      passportNumber: 'A09876543',
+      passportIssueDate: '2022-01-10',
+      passportExpiryDate: '2027-01-09',
+      passportIssuingAuthority: 'NIS Lagos',
+      dateOfArrival: '2022-03-15',
+      nigerianDepartureAirport: 'Murtala Muhammed International Airport, Lagos',
+    },
+    contact: {
+      primarySaudiMobile: '+966 50 123 4567',
+      altSaudiMobile: '+966 55 987 6543',
+      whatsappNumber: '+966 50 123 4567',
+      email: 'chinedu.okafor@example.com',
+      preferredCommMethod: 'WhatsApp',
+      saudiAddress: 'Building 42, Al-Malaz District',
+      city: 'Riyadh',
+      region: 'Riyadh Province',
+      district: 'Al-Malaz',
+      landmark: 'Near Jarir Bookstore',
+      googleMapsLink: 'https://maps.google.com/?q=24.6877,46.7219',
+    },
+    employment: {
+      occupation: 'Senior Civil Engineer',
+      employerName: 'Al-Rajhi Construction Group',
+      employerPhone: '+966 11 456 7890',
+      employerAddress: 'King Fahd Road, Riyadh',
+      workplaceLocation: 'Riyadh Metro Project Site 4',
+      recruitmentAgency: 'Global Labour Link Nigeria Ltd',
+      agencyContact: '+234 803 111 2233',
+      employmentDate: '2022-04-01',
+      employmentStatus: 'Currently Employed',
+      contractStatus: 'Valid 2-Year Renewable Contract',
+      trustedColleagueName: 'Adebayo Johnson',
+      trustedColleaguePhone: '+966 50 888 9911',
+    },
+    nextOfKin: {
+      fullName: 'Nkechi Okafor',
+      relationship: 'Wife',
+      gender: 'Female',
+      primaryPhone: '+234 803 456 7890',
+      altPhone: '+234 802 333 4455',
+      whatsappNumber: '+234 803 456 7890',
+      email: 'nkechi.okafor@example.com',
+      stateOfResidence: 'Anambra',
+      lga: 'Nnewi North',
+      town: 'Nnewi',
+      residentialAddress: '15 Igwe Orizu Road',
+      landmark: 'St. Mary Catholic Church',
+      occupation: 'Secondary School Teacher',
+      altContactName: 'Emeka Okafor',
+      altContactRelationship: 'Brother',
+      altContactPhone: '+234 805 678 1234',
+      altContactWhatsapp: '+234 805 678 1234',
+    },
+    family: {
+      fatherName: 'Late Chief John Okafor',
+      motherName: 'Lolo Grace Okafor',
+      motherPhone: '+234 803 999 1122',
+      spouseName: 'Nkechi Okafor',
+      spousePhone: '+234 803 456 7890',
+      numberOfChildren: 3,
+      familyHomeAddress: 'Okafor Compound, Umudim, Nnewi',
+      trustedRepresentativeName: 'Barrister Uche Nnamdi',
+      trustedRepresentativePhone: '+234 803 555 7788',
+    },
+    emergency: {
+      medicalConditions: 'None',
+      medications: 'None',
+      allergies: 'Penicillin',
+      preferredHospital: 'King Faisal Specialist Hospital, Riyadh',
+      saudiEmergencyContactName: 'Ibrahim Al-Mutairi',
+      saudiEmergencyRelationship: 'Colleague / Friend',
+      saudiEmergencyPhone: '+966 50 999 8877',
+      specialWelfareConcerns: 'None',
+      employmentOrAccommodationDifficulties: 'None',
+    },
+    declarationSigned: true,
+    declarationDate: '2026-01-15',
+    registrationDate: '2026-01-15',
+    status: 'Active',
+    hasWelfareIssue: false,
+    completionScore: 100,
+  }
+];
+
+export const INITIAL_INCIDENTS: WelfareIncident[] = [];
+
+export const INITIAL_ADMINS: AdminUser[] = [
+  {
+    id: 'ADM-001',
+    name: 'Asbichi',
+    email: 'Asbichi',
+    role: 'Super Administrator',
+    permissions: {
+      canViewSensitiveId: true,
+      canViewMedical: true,
+      canExportExcel: true,
+      canManageAdmins: true,
+      canEditWorkers: true,
+    },
+    lastLogin: '2026-12-06 00:00:00',
+  }
+];
+
+export const INITIAL_AUDIT_LOGS: AuditLog[] = [
+  {
+    id: 'AUD-101',
+    timestamp: '2026-12-06 00:00:00',
+    adminName: 'Asbichi',
+    action: 'LOGIN',
+    details: 'Administrator signed into portal successfully.',
+    ipAddress: '196.45.12.89',
+  }
+];
