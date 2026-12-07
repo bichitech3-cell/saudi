@@ -1,4 +1,4 @@
-import { WorkerRecord, WelfareIncident, AdminUser, AuditLog } from '../types';
+import type { WorkerRecord, WelfareIncident, AdminUser, AuditLog } from '../types.ts';
 
 export const INITIAL_WORKERS: WorkerRecord[] = [
   {

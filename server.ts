@@ -1,9 +1,9 @@
 import express from 'express';
-import { createServer as createViteServer } from 'vite';
+import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { INITIAL_WORKERS, INITIAL_INCIDENTS, INITIAL_ADMINS, INITIAL_AUDIT_LOGS } from './src/data/seedData';
-import { WorkerRecord, WelfareIncident, AdminUser, AuditLog } from './src/types';
+import { INITIAL_WORKERS, INITIAL_INCIDENTS, INITIAL_ADMINS, INITIAL_AUDIT_LOGS } from './src/data/seedData.ts';
+import type { WorkerRecord, WelfareIncident, AdminUser, AuditLog } from './src/types.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -91,7 +91,7 @@ async function startServer() {
   // 3. Register new worker
   app.post('/api/workers', (req, res) => {
     try {
-      const data = req.body;
+      const data = req.body || {};
       const passportNo = data.travel?.passportNumber?.trim();
       if (passportNo) {
         const duplicate = workers.find(w => w.travel.passportNumber.trim().toLowerCase() === passportNo.toLowerCase());
@@ -119,7 +119,7 @@ async function startServer() {
         id,
         ...data,
         personal: {
-          ...data.personal,
+          ...(data.personal || {}),
           age,
           passportPhoto: data.personal?.passportPhoto || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150&auto=format&fit=crop&q=80',
         },
@@ -290,15 +290,31 @@ async function startServer() {
     return res.status(401).json({ error: 'Invalid administrator username or password' });
   });
 
-  // Setup Vite middleware for development
-  const vite = await createViteServer({
-    server: { middlewareMode: true },
-    appType: 'spa',
+  // Return JSON 404 for unknown API routes
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ error: 'API endpoint not found' });
   });
 
-  app.use(vite.middlewares);
+  const distPath = path.resolve(__dirname, 'dist');
+  const distIndexPath = path.resolve(distPath, 'index.html');
 
-  const port = process.env.PORT || 3000;
+  if (process.env.NODE_ENV === 'production' && fs.existsSync(distIndexPath)) {
+    app.use(express.static(distPath));
+    app.get('*', (_req, res) => {
+      res.sendFile(distIndexPath);
+    });
+  } else {
+    // Setup Vite middleware for development
+    const { createServer: createViteServer } = await import('vite');
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: 'spa',
+    });
+
+    app.use(vite.middlewares);
+  }
+
+  const port = Number(process.env.PORT) || 3000;
   app.listen(port, () => {
     console.log(`Server running on http://localhost:${port}`);
   });
