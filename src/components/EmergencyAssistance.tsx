@@ -19,8 +19,9 @@ export const EmergencyAssistance: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!form.workerName || !form.description || !form.reportingPersonContact) {
-      setErrorMsg('Please complete all required incident report fields.');
+    if (loading) return;
+    if (!form.workerName.trim() || !form.description.trim() || !form.reportingPersonContact.trim()) {
+      setErrorMsg('Please complete all required incident report fields (Worker Name, Description, Your Phone/WhatsApp).');
       return;
     }
 
@@ -36,6 +37,16 @@ export const EmergencyAssistance: React.FC = () => {
 
       if (!res.ok) throw new Error('Failed to submit incident report');
       setSubmitted(true);
+      setForm({
+        workerId: '',
+        workerName: '',
+        category: 'Missing Person',
+        location: 'Riyadh',
+        description: '',
+        reportingPersonName: '',
+        reportingPersonContact: '',
+        nextOfKinContact: '',
+      });
     } catch (err: any) {
       setErrorMsg(err.message || 'Error submitting report');
     } finally {

@@ -109,8 +109,10 @@ async function startServer() {
       let age = 30;
       if (data.personal?.dateOfBirth) {
         const dob = new Date(data.personal.dateOfBirth);
-        const diff = Date.now() - dob.getTime();
-        age = Math.abs(new Date(diff).getUTCFullYear() - 1970);
+        if (!Number.isNaN(dob.getTime())) {
+          const diff = Date.now() - dob.getTime();
+          age = Math.abs(new Date(diff).getUTCFullYear() - 1970);
+        }
       }
 
       const newWorker: WorkerRecord = {
@@ -198,7 +200,9 @@ async function startServer() {
   app.post('/api/incidents', (req, res) => {
     const data = req.body;
     const newIncident: WelfareIncident = {
-      id: `INC-2026-${(incidents.length + 1).toString().padStart(3, '0')}`,
+      id: `INC-${new Date().getFullYear()}-${(incidents.length + 1).toString().padStart(3, '0')}`,
+      actionTaken: 'Pending initial review',
+      followUpNotes: '',
       ...data,
       dateReported: new Date().toISOString().split('T')[0],
       status: 'New',

@@ -151,7 +151,9 @@ export const RegisterWizard: React.FC = () => {
   };
 
   const handleNext = () => {
+    if (loading) return;
     setErrorMsg('');
+
     if (currentStep === 1) {
       if (!formData.personal.surname.trim() || !formData.personal.firstName.trim()) {
         setErrorMsg('Please write your Family Name (Surname) and First Name.');
@@ -166,8 +168,9 @@ export const RegisterWizard: React.FC = () => {
         return;
       }
     } else if (currentStep === 2) {
-      if (!formData.contact.primarySaudiMobile.trim() || formData.contact.primarySaudiMobile.trim() === '+966') {
-        setErrorMsg('Please write your Saudi Phone Number so we can reach you.');
+      const mobileDigits = formData.contact.primarySaudiMobile.replace(/\D/g, '');
+      if (!formData.contact.primarySaudiMobile.trim() || mobileDigits === '966' || mobileDigits.length < 7) {
+        setErrorMsg('Please write your full Saudi Phone Number so we can reach you.');
         return;
       }
       if (!formData.contact.saudiAddress.trim()) {
@@ -179,12 +182,13 @@ export const RegisterWizard: React.FC = () => {
         return;
       }
     } else if (currentStep === 3) {
+      const nokDigits = formData.nextOfKin.primaryPhone.replace(/\D/g, '');
       if (!formData.nextOfKin.fullName.trim()) {
         setErrorMsg('Please write the full name of your family member in Nigeria.');
         return;
       }
-      if (!formData.nextOfKin.primaryPhone.trim() || formData.nextOfKin.primaryPhone.trim() === '+234') {
-        setErrorMsg('Please write your family member’s Nigerian phone number.');
+      if (!formData.nextOfKin.primaryPhone.trim() || nokDigits === '234' || nokDigits.length < 7) {
+        setErrorMsg('Please write your family member’s full Nigerian phone number.');
         return;
       }
       if (!formData.nextOfKin.residentialAddress.trim()) {
@@ -193,7 +197,7 @@ export const RegisterWizard: React.FC = () => {
       }
     } else if (currentStep === 4) {
       if (!formData.declarationSigned) {
-        setErrorMsg('Please tick the agreement box at the bottom before clicking Submit.');
+        setErrorMsg('Please tick the agreement box above before clicking Finish & Submit.');
         return;
       }
     }
@@ -207,6 +211,7 @@ export const RegisterWizard: React.FC = () => {
   };
 
   const handleSubmit = async () => {
+    if (loading) return;
     setLoading(true);
     setErrorMsg('');
     try {
@@ -216,13 +221,23 @@ export const RegisterWizard: React.FC = () => {
         body: JSON.stringify(formData),
       });
 
-      if (!res.ok) {
-        const errData = await res.json();
-        throw new Error(errData.error || 'Could not save your form. Please try again.');
+      const rawText = await res.text();
+      let parsed: any = null;
+      try {
+        parsed = rawText ? JSON.parse(rawText) : null;
+      } catch {
+        parsed = null;
       }
 
-      const newWorker: WorkerRecord = await res.json();
-      setSuccessWorker(newWorker);
+      if (!res.ok) {
+        throw new Error(parsed?.error || `Server error (${res.status}). Could not save your form. Please try again.`);
+      }
+
+      if (!parsed || !parsed.id) {
+        throw new Error('Unexpected response from server. Please try again.');
+      }
+
+      setSuccessWorker(parsed as WorkerRecord);
     } catch (err: any) {
       setErrorMsg(err.message || 'Internet error. Please check your connection and try again.');
     } finally {
@@ -292,7 +307,14 @@ export const RegisterWizard: React.FC = () => {
         )}
 
         {/* Form Container */}
-        <div className="bg-white p-6 sm:p-8 rounded-2xl shadow-sm border border-slate-200 space-y-6">
+        <form
+          onSubmit={e => {
+            e.preventDefault();
+            handleNext();
+          }}
+          noValidate
+          className="bg-white p-6 sm:p-8 rounded-2xl shadow-sm border border-slate-200 space-y-6"
+        >
           {/* STEP 1: PERSONAL & PASSPORT */}
           {currentStep === 1 && (
             <div className="space-y-6 animate-fadeIn">
@@ -779,16 +801,25 @@ export const RegisterWizard: React.FC = () => {
             </div>
           )}
 
+          {/* Inline Error Box right above buttons */}
+          {errorMsg && (
+            <div className="bg-red-50 border-l-4 border-red-600 p-4 rounded-xl flex items-center space-x-3 text-red-800 text-sm font-medium">
+              <AlertCircle className="w-5 h-5 shrink-0 text-red-600" />
+              <span>{errorMsg}</span>
+            </div>
+          )}
+
           {/* Simple Navigation Buttons */}
           <div className="flex justify-between items-center pt-6 border-t border-slate-200">
             {currentStep > 1 ? (
               <button
+                type="button"
                 onClick={() => {
                   setErrorMsg('');
                   setCurrentStep(prev => prev - 1);
                   window.scrollTo({ top: 0, behavior: 'smooth' });
                 }}
-                className="px-6 py-3 rounded-xl border border-slate-300 text-slate-700 font-bold text-sm hover:bg-slate-50 flex items-center"
+                className="px-6 py-3 rounded-xl border border-slate-300 text-slate-700 font-bold text-sm hover:bg-slate-50 flex items-center cursor-pointer"
               >
                 <ChevronLeft className="w-4 h-4 mr-1" /> Go Back
               </button>
@@ -797,9 +828,9 @@ export const RegisterWizard: React.FC = () => {
             )}
 
             <button
-              onClick={handleNext}
+              type="submit"
               disabled={loading}
-              className="px-8 py-3.5 rounded-xl bg-[#006A4E] hover:bg-[#00553E] text-white font-bold text-sm shadow-lg hover:shadow-xl transition-all flex items-center disabled:opacity-50"
+              className="px-8 py-3.5 rounded-xl bg-[#006A4E] hover:bg-[#00553E] text-white font-bold text-sm shadow-lg hover:shadow-xl transition-all flex items-center disabled:opacity-50 cursor-pointer"
             >
               {loading ? (
                 <>
@@ -816,7 +847,7 @@ export const RegisterWizard: React.FC = () => {
               )}
             </button>
           </div>
-        </div>
+        </form>
       </div>
     </div>
   );
