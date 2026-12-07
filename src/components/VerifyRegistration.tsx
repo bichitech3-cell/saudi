@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { WorkerRecord } from '../types';
+import { verifyWorker } from '../utils/api';
 import { ShieldCheck, Search, CheckCircle2, AlertCircle, Loader2 } from 'lucide-react';
 
 export const VerifyRegistration: React.FC = () => {
@@ -21,18 +22,7 @@ export const VerifyRegistration: React.FC = () => {
     setWorker(null);
 
     try {
-      const res = await fetch('/api/workers/verify', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ registrationNumber: regNo, phoneOrDob }),
-      });
-
-      if (!res.ok) {
-        const err = await res.json();
-        throw new Error(err.error || 'Verification failed');
-      }
-
-      const data = await res.json();
+      const data = await verifyWorker(regNo, phoneOrDob);
       setWorker(data);
     } catch (err: any) {
       setErrorMsg(err.message || 'Record not found or verification credentials incorrect.');

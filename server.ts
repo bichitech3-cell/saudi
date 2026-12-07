@@ -298,7 +298,7 @@ async function startServer() {
   const distPath = path.resolve(__dirname, 'dist');
   const distIndexPath = path.resolve(distPath, 'index.html');
 
-  if (process.env.NODE_ENV === 'production' && fs.existsSync(distIndexPath)) {
+  if ((process.env.NODE_ENV === 'production' || process.env.npm_lifecycle_event === 'start') && fs.existsSync(distIndexPath)) {
     app.use(express.static(distPath));
     app.get('*', (_req, res) => {
       res.sendFile(distIndexPath);

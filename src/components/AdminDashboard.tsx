@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { WorkerRecord, WelfareIncident, AdminUser, AuditLog } from '../types';
+import { fetchAdminDashboardData, createIncident, deleteWorkerRecord } from '../utils/api';
 import * as XLSX from 'xlsx';
 import {
   ShieldCheck, Users, AlertTriangle, FileSpreadsheet, Search, Filter,
@@ -48,26 +49,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ admin, onLogout,
   const fetchData = async () => {
     setLoading(true);
     try {
-      const [wRes, iRes, sRes, aRes, audRes] = await Promise.all([
-        fetch('/api/workers'),
-        fetch('/api/incidents'),
-        fetch('/api/stats'),
-        fetch('/api/admins'),
-        fetch('/api/audit-logs'),
-      ]);
-
-      const [wData, iData, sData, , audData] = await Promise.all([
-        wRes.json(),
-        iRes.json(),
-        sRes.json(),
-        aRes.json(),
-        audRes.json(),
-      ]);
-
-      setWorkers(wData);
-      setIncidents(iData);
-      setStats(sData);
-      setAuditLogs(audData);
+      const data = await fetchAdminDashboardData();
+      setWorkers(data.workers);
+      setIncidents(data.incidents);
+      setStats(data.stats);
+      setAuditLogs(data.auditLogs);
     } catch (err) {
       console.error('Failed to load admin dashboard data', err);
     } finally {
@@ -188,12 +174,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ admin, onLogout,
   const handleCreateIncident = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      const res = await fetch('/api/incidents', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(newIncident),
-      });
-      if (!res.ok) throw new Error('Failed to create incident');
+      await createIncident(newIncident);
       setShowIncidentModal(false);
       fetchData();
     } catch (err) {
@@ -204,8 +185,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ admin, onLogout,
   const handleDeleteWorker = async (id: string) => {
     if (!confirm(`Are you sure you want to delete worker record ${id}?`)) return;
     try {
-      const res = await fetch(`/api/workers/${id}`, { method: 'DELETE' });
-      if (!res.ok) throw new Error('Failed to delete worker');
+      await deleteWorkerRecord(id);
       fetchData();
     } catch (err) {
       alert('Error deleting record');

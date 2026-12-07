@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { WorkerRecord } from '../types';
+import { registerWorker } from '../utils/api';
 import { RegistrationConfirmationModal } from './RegistrationConfirmationModal';
 import { ShieldCheck, ChevronRight, ChevronLeft, CheckCircle2, AlertCircle, Loader2, HelpCircle } from 'lucide-react';
 
@@ -215,31 +216,10 @@ export const RegisterWizard: React.FC = () => {
     setLoading(true);
     setErrorMsg('');
     try {
-      const res = await fetch('/api/workers', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(formData),
-      });
-
-      const rawText = await res.text();
-      let parsed: any = null;
-      try {
-        parsed = rawText ? JSON.parse(rawText) : null;
-      } catch {
-        parsed = null;
-      }
-
-      if (!res.ok) {
-        throw new Error(parsed?.error || `Server error (${res.status}). Could not save your form. Please try again.`);
-      }
-
-      if (!parsed || !parsed.id) {
-        throw new Error('Unexpected response from server. Please try again.');
-      }
-
-      setSuccessWorker(parsed as WorkerRecord);
+      const savedWorker = await registerWorker(formData);
+      setSuccessWorker(savedWorker);
     } catch (err: any) {
-      setErrorMsg(err.message || 'Internet error. Please check your connection and try again.');
+      setErrorMsg(err.message || 'Could not save your form. Please check your connection and try again.');
     } finally {
       setLoading(false);
     }

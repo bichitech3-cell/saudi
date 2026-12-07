@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { AdminUser } from '../types';
+import { adminLogin } from '../utils/api';
 import { Lock, ShieldCheck, Mail, Key, Loader2, AlertCircle } from 'lucide-react';
 
 interface AdminLoginProps {
@@ -18,14 +19,7 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({ onLoginSuccess }) => {
     setErrorMsg('');
 
     try {
-      const res = await fetch('/api/auth/admin-login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password }),
-      });
-
-      if (!res.ok) throw new Error('Invalid admin credentials');
-      const admin: AdminUser = await res.json();
+      const admin = await adminLogin(email, password);
       onLoginSuccess(admin);
     } catch (err: any) {
       setErrorMsg(err.message || 'Login failed');

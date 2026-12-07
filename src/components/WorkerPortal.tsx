@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { WorkerRecord } from '../types';
+import { verifyWorker } from '../utils/api';
 import { RegistrationConfirmationModal } from './RegistrationConfirmationModal';
 import { ShieldCheck, User, Phone, MapPin, FileText, CheckCircle2, AlertCircle, Loader2, LogOut } from 'lucide-react';
 
@@ -26,14 +27,7 @@ export const WorkerPortal: React.FC<WorkerPortalProps> = ({ onLogout }) => {
     setErrorMsg('');
 
     try {
-      const res = await fetch('/api/workers/verify', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ registrationNumber: regNo, phoneOrDob }),
-      });
-
-      if (!res.ok) throw new Error('Invalid credentials or registration number');
-      const data = await res.json();
+      const data = await verifyWorker(regNo, phoneOrDob);
       setWorker(data);
     } catch (err: any) {
       setErrorMsg(err.message || 'Login failed. Please check your details.');

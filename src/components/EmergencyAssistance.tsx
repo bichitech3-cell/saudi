@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { createIncident } from '../utils/api';
 import { PhoneCall, ShieldAlert, AlertTriangle, CheckCircle2, Loader2, MapPin, Send } from 'lucide-react';
 
 export const EmergencyAssistance: React.FC = () => {
@@ -29,13 +30,7 @@ export const EmergencyAssistance: React.FC = () => {
     setErrorMsg('');
 
     try {
-      const res = await fetch('/api/incidents', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(form),
-      });
-
-      if (!res.ok) throw new Error('Failed to submit incident report');
+      await createIncident(form);
       setSubmitted(true);
       setForm({
         workerId: '',
