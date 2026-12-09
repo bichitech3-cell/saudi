@@ -18,15 +18,14 @@ export const Navbar: React.FC<NavbarProps> = ({
 }) => {
   const [logoClicks, setLogoClicks] = React.useState(0);
   const handleLogoClick = () => {
-    setCurrentView('home');
-    setLogoClicks(prev => {
-      const next = prev + 1;
-      if (next >= 3) {
-        setCurrentView('admin-login');
-        return 0;
-      }
-      return next;
-    });
+    const nextClicks = logoClicks + 1;
+    if (nextClicks >= 3) {
+      setLogoClicks(0);
+      setCurrentView('admin-login');
+    } else {
+      setLogoClicks(nextClicks);
+      setCurrentView('home');
+    }
   };
 
   return (

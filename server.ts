@@ -11,15 +11,59 @@ async function startServer() {
   const app = express();
   app.use(express.json({ limit: '10mb' }));
 
-  // In-memory data store initialized with seed data
-  let workers: WorkerRecord[] = [...INITIAL_WORKERS];
-  let incidents: WelfareIncident[] = [...INITIAL_INCIDENTS];
-  let admins: AdminUser[] = [...INITIAL_ADMINS];
-  let auditLogs: AuditLog[] = [...INITIAL_AUDIT_LOGS];
-  let nextWorkerSeq = workers.reduce((max, w) => {
-    const num = parseInt(w.id.split('-').pop() || '0', 10);
-    return Number.isNaN(num) ? max : Math.max(max, num);
-  }, 0) + 1;
+  const DB_FILE = path.resolve(__dirname, 'workers_db.json');
+
+  const loadPersistentDb = () => {
+    try {
+      if (fs.existsSync(DB_FILE)) {
+        const data = JSON.parse(fs.readFileSync(DB_FILE, 'utf-8'));
+        const aiSeedIds = ['NWSA-2026-000001', 'NWSA-2026-000002', 'NWSA-2026-000003', 'NWSA-2026-000004'];
+        let w = Array.isArray(data.workers) ? data.workers : [...INITIAL_WORKERS];
+        w = w.filter((item: any) => !aiSeedIds.includes(item.id));
+        const i = Array.isArray(data.incidents) ? data.incidents : [...INITIAL_INCIDENTS];
+        const ad = Array.isArray(data.admins) ? data.admins : [...INITIAL_ADMINS];
+        const al = Array.isArray(data.auditLogs) ? data.auditLogs : [...INITIAL_AUDIT_LOGS];
+        const maxSeq = w.reduce((max: number, item: any) => {
+          const num = parseInt((item.id || '').split('-').pop() || '0', 10);
+          return Number.isNaN(num) ? max : Math.max(max, num);
+        }, 0);
+        const seq = typeof data.nextWorkerSeq === 'number' ? Math.max(data.nextWorkerSeq, maxSeq + 1) : maxSeq + 1;
+        return { workers: w, incidents: i, admins: ad, auditLogs: al, nextWorkerSeq: seq };
+      }
+    } catch (err) {
+      console.error('Error loading workers_db.json', err);
+    }
+    const maxSeq = INITIAL_WORKERS.reduce((max, w) => {
+      const num = parseInt(w.id.split('-').pop() || '0', 10);
+      return Number.isNaN(num) ? max : Math.max(max, num);
+    }, 0) + 1;
+    return {
+      workers: [...INITIAL_WORKERS],
+      incidents: [...INITIAL_INCIDENTS],
+      admins: [...INITIAL_ADMINS],
+      auditLogs: [...INITIAL_AUDIT_LOGS],
+      nextWorkerSeq: maxSeq,
+    };
+  };
+
+  const db = loadPersistentDb();
+  let workers: WorkerRecord[] = db.workers;
+  let incidents: WelfareIncident[] = db.incidents;
+  let admins: AdminUser[] = db.admins;
+  let auditLogs: AuditLog[] = db.auditLogs;
+  let nextWorkerSeq = db.nextWorkerSeq;
+
+  const savePersistentDb = () => {
+    try {
+      fs.writeFileSync(
+        DB_FILE,
+        JSON.stringify({ workers, incidents, admins, auditLogs, nextWorkerSeq }, null, 2),
+        'utf-8'
+      );
+    } catch (err) {
+      console.error('Error saving workers_db.json', err);
+    }
+  };
 
   // Helper to add audit log
   const logAudit = (adminName: string, action: string, details: string, targetId?: string, ip = '127.0.0.1') => {
@@ -133,6 +177,7 @@ async function startServer() {
 
       workers.unshift(newWorker);
       logAudit('Self-Service Portal', 'REGISTER_WORKER', `New worker registered successfully with ID ${id}`, id);
+      savePersistentDb();
       res.status(201).json(newWorker);
     } catch (err: any) {
       res.status(400).json({ error: err.message || 'Failed to register worker' });
@@ -154,6 +199,7 @@ async function startServer() {
     };
 
     logAudit('Admin Officer', 'UPDATE_WORKER', `Updated record for worker ${id}`, id);
+    savePersistentDb();
     res.json(workers[index]);
   });
 
@@ -166,6 +212,7 @@ async function startServer() {
     }
     const removed = workers.splice(index, 1)[0];
     logAudit('Admin Officer', 'DELETE_WORKER', `Deleted worker record ${id}`, id);
+    savePersistentDb();
     res.json({ success: true, removed });
   });
 
@@ -217,6 +264,7 @@ async function startServer() {
     }
 
     logAudit('Welfare Officer', 'CREATE_INCIDENT', `Created welfare incident report ${newIncident.id} for worker ${data.workerId}`, data.workerId);
+    savePersistentDb();
     res.status(201).json(newIncident);
   });
 
@@ -228,6 +276,7 @@ async function startServer() {
 
     Object.assign(incident, req.body);
     logAudit('Welfare Officer', 'UPDATE_INCIDENT', `Updated incident ${id} status to ${incident.status}`, incident.workerId);
+    savePersistentDb();
     res.json(incident);
   });
 

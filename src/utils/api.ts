@@ -29,15 +29,17 @@ function getInitialStore(): LocalStore {
 function loadStore(): LocalStore {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
+    const initial = getInitialStore();
+    const aiSeedIds = ['NWSA-2026-000001', 'NWSA-2026-000002', 'NWSA-2026-000003', 'NWSA-2026-000004'];
     if (!raw) {
-      const initial = getInitialStore();
       localStorage.setItem(STORAGE_KEY, JSON.stringify(initial));
       return initial;
     }
     const parsed = JSON.parse(raw) as Partial<LocalStore>;
-    const initial = getInitialStore();
+    let workers = Array.isArray(parsed.workers) ? parsed.workers : initial.workers;
+    workers = workers.filter((w: any) => !aiSeedIds.includes(w.id));
     return {
-      workers: Array.isArray(parsed.workers) ? parsed.workers : initial.workers,
+      workers,
       incidents: Array.isArray(parsed.incidents) ? parsed.incidents : initial.incidents,
       admins: Array.isArray(parsed.admins) ? parsed.admins : initial.admins,
       auditLogs: Array.isArray(parsed.auditLogs) ? parsed.auditLogs : initial.auditLogs,
@@ -85,7 +87,6 @@ async function tryApiFetch<T>(
 
     const isJsonResponse = contentType.includes('application/json') || parsed !== null;
 
-    // If static hosting returned a non-JSON 404/405 (no Express backend running), fall back cleanly
     if ((res.status === 404 || res.status === 405) && !isJsonResponse) {
       return { handled: false };
     }
@@ -100,7 +101,6 @@ async function tryApiFetch<T>(
 
     return { handled: true, data: parsed as T };
   } catch (err: any) {
-    // Only fall back on network errors (TypeError from fetch), rethrow real API errors
     if (err instanceof TypeError) {
       return { handled: false };
     }
@@ -114,14 +114,22 @@ export async function registerWorker(formData: any): Promise<WorkerRecord> {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(formData),
   });
+
+  const store = loadStore();
+
   if (apiResult.handled) {
     if (!apiResult.data || !apiResult.data.id) {
       throw new Error('Unexpected response from server. Please try again.');
     }
+    // Also sync to client localStorage store
+    if (!store.workers.some(w => w.id === apiResult.data.id)) {
+      store.workers.unshift(apiResult.data);
+      store.nextWorkerSeq = Math.max(store.nextWorkerSeq, parseInt(apiResult.data.id.split('-').pop() || '0', 10) + 1);
+      saveStore(store);
+    }
     return apiResult.data;
   }
 
-  const store = loadStore();
   const passportNo = formData.travel?.passportNumber?.trim();
   if (passportNo) {
     const duplicate = store.workers.find(
@@ -206,9 +214,16 @@ export async function createIncident(incidentData: any): Promise<WelfareIncident
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(incidentData),
   });
-  if (apiResult.handled) return apiResult.data;
 
   const store = loadStore();
+  if (apiResult.handled) {
+    if (!store.incidents.some(i => i.id === apiResult.data.id)) {
+      store.incidents.unshift(apiResult.data);
+      saveStore(store);
+    }
+    return apiResult.data;
+  }
+
   const newIncident: WelfareIncident = {
     id: `INC-${new Date().getFullYear()}-${(store.incidents.length + 1).toString().padStart(3, '0')}`,
     actionTaken: 'Pending initial review',
@@ -281,19 +296,34 @@ export async function fetchAdminDashboardData(): Promise<{
     tryApiFetch<AuditLog[]>('/api/audit-logs'),
   ]);
 
-  if (wRes.handled && iRes.handled && sRes.handled && audRes.handled) {
-    return {
-      workers: wRes.data,
-      incidents: iRes.data,
-      stats: sRes.data,
-      auditLogs: audRes.data,
-    };
-  }
-
   const store = loadStore();
+
+  let workers = wRes.handled ? wRes.data : store.workers;
+  const workerMap = new Map<string, WorkerRecord>();
+  // Include store.workers first or wRes.data first, combining both
+  workers.forEach(w => workerMap.set(w.id, w));
+  store.workers.forEach(w => {
+    if (!workerMap.has(w.id)) {
+      workerMap.set(w.id, w);
+    }
+  });
+  workers = Array.from(workerMap.values());
+
+  let incidents = iRes.handled ? iRes.data : store.incidents;
+  const incidentMap = new Map<string, WelfareIncident>();
+  incidents.forEach(i => incidentMap.set(i.id, i));
+  store.incidents.forEach(i => {
+    if (!incidentMap.has(i.id)) {
+      incidentMap.set(i.id, i);
+    }
+  });
+  incidents = Array.from(incidentMap.values());
+
+  let auditLogs = audRes.handled ? audRes.data : store.auditLogs;
+
   const statesMap: Record<string, number> = {};
   const regionsMap: Record<string, number> = {};
-  store.workers.forEach(w => {
+  workers.forEach(w => {
     const st = w.personal.stateOfOrigin || 'Unknown';
     statesMap[st] = (statesMap[st] || 0) + 1;
     const reg = w.contact.region || 'Riyadh Province';
@@ -301,20 +331,20 @@ export async function fetchAdminDashboardData(): Promise<{
   });
 
   return {
-    workers: store.workers,
-    incidents: store.incidents,
+    workers,
+    incidents,
     stats: {
-      totalWorkers: store.workers.length,
-      maleWorkers: store.workers.filter(w => w.personal.gender === 'Male').length,
-      femaleWorkers: store.workers.filter(w => w.personal.gender === 'Female').length,
-      employedWorkers: store.workers.filter(w => w.employment.employmentStatus === 'Currently Employed').length,
-      unemployedWorkers: store.workers.filter(w => w.employment.employmentStatus === 'Unemployed').length,
-      welfareCases: store.workers.filter(w => w.hasWelfareIssue).length,
-      emergencyCasesCount: store.incidents.filter(i => i.status !== 'Resolved' && i.status !== 'Closed').length,
+      totalWorkers: workers.length,
+      maleWorkers: workers.filter(w => w.personal.gender === 'Male').length,
+      femaleWorkers: workers.filter(w => w.personal.gender === 'Female').length,
+      employedWorkers: workers.filter(w => w.employment.employmentStatus === 'Currently Employed').length,
+      unemployedWorkers: workers.filter(w => w.employment.employmentStatus === 'Unemployed').length,
+      welfareCases: workers.filter(w => w.hasWelfareIssue).length,
+      emergencyCasesCount: incidents.filter(i => i.status !== 'Resolved' && i.status !== 'Closed').length,
       statesDistribution: statesMap,
       regionsDistribution: regionsMap,
     },
-    auditLogs: store.auditLogs,
+    auditLogs,
   };
 }
 
@@ -322,14 +352,17 @@ export async function deleteWorkerRecord(id: string): Promise<void> {
   const apiResult = await tryApiFetch<{ success: boolean }>(`/api/workers/${encodeURIComponent(id)}`, {
     method: 'DELETE',
   });
-  if (apiResult.handled) return;
 
   const store = loadStore();
   const index = store.workers.findIndex(w => w.id.toLowerCase() === id.toLowerCase());
+  if (index !== -1) {
+    store.workers.splice(index, 1);
+    saveStore(store);
+  }
+
+  if (apiResult.handled) return;
+
   if (index === -1) {
     throw new Error('Worker not found');
   }
-  store.workers.splice(index, 1);
-  appendAudit(store, 'Admin Officer', 'DELETE_WORKER', `Deleted worker record ${id}`, id);
-  saveStore(store);
 }
