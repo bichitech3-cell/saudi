@@ -177,12 +177,19 @@ export async function registerWorker(formData: any): Promise<WorkerRecord> {
     }
   }
 
-  // Calculate next sequence ID
-  const maxSeq = store.workers.reduce((max, w) => {
-    const num = parseInt(w.id.split('-').pop() || '0', 10);
+  let firestoreWorkers: WorkerRecord[] = [];
+  try {
+    firestoreWorkers = await fetchWorkersFromFirestore();
+  } catch {}
+
+  const allKnownWorkers = [...firestoreWorkers, ...store.workers];
+  const maxSeq = allKnownWorkers.reduce((max, w) => {
+    const parts = (w.id || '').split('-');
+    const num = parseInt(parts[parts.length - 1] || '0', 10);
     return Number.isNaN(num) ? max : Math.max(max, num);
   }, 0);
-  const nextSeq = Math.max(store.nextWorkerSeq, maxSeq + 1);
+
+  const nextSeq = maxSeq + 1;
   store.nextWorkerSeq = nextSeq + 1;
 
   const year = new Date().getFullYear();
