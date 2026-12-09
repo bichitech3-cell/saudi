@@ -70,17 +70,21 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ admin, onLogout,
     if (searchQuery) {
       const q = searchQuery.toLowerCase();
       const match =
-        w.id.toLowerCase().includes(q) ||
-        w.personal.surname.toLowerCase().includes(q) ||
-        w.personal.firstName.toLowerCase().includes(q) ||
-        w.contact.primarySaudiMobile.toLowerCase().includes(q) ||
-        w.travel.passportNumber.toLowerCase().includes(q);
+        w.id?.toLowerCase().includes(q) ||
+        w.personal?.surname?.toLowerCase().includes(q) ||
+        w.personal?.firstName?.toLowerCase().includes(q) ||
+        w.contact?.primarySaudiMobile?.toLowerCase().includes(q) ||
+        w.travel?.passportNumber?.toLowerCase().includes(q) ||
+        w.nextOfKin?.fullName?.toLowerCase().includes(q) ||
+        w.nextOfKin?.primaryPhone?.toLowerCase().includes(q) ||
+        w.nextOfKin?.relationship?.toLowerCase().includes(q) ||
+        w.nextOfKin?.stateOfResidence?.toLowerCase().includes(q);
       if (!match) return false;
     }
-    if (stateFilter && w.personal.stateOfOrigin !== stateFilter) return false;
-    if (regionFilter && w.contact.region !== regionFilter) return false;
-    if (employmentFilter && w.employment.employmentStatus !== employmentFilter) return false;
-    if (genderTab !== 'All' && w.personal.gender.toLowerCase() !== genderTab.toLowerCase()) return false;
+    if (stateFilter && w.personal?.stateOfOrigin !== stateFilter) return false;
+    if (regionFilter && w.contact?.region !== regionFilter) return false;
+    if (employmentFilter && w.employment?.employmentStatus !== employmentFilter) return false;
+    if (genderTab !== 'All' && w.personal?.gender?.toLowerCase() !== genderTab.toLowerCase()) return false;
     if (welfareOnly && !w.hasWelfareIssue) return false;
     return true;
   });
@@ -97,14 +101,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ admin, onLogout,
     // Sheet 1: General Info
     const ws1Data = filteredWorkers.map(w => ({
       'Registration ID': w.id,
-      'Surname': w.personal.surname,
-      'First Name': w.personal.firstName,
-      'Other Names': w.personal.otherNames,
-      'Gender': w.personal.gender,
-      'Date of Birth': w.personal.dateOfBirth,
-      'State of Origin': w.personal.stateOfOrigin,
-      'LGA': w.personal.lga,
-      'Town': w.personal.townOfOrigin,
+      'Surname': w.personal?.surname,
+      'First Name': w.personal?.firstName,
+      'Other Names': w.personal?.otherNames,
+      'Gender': w.personal?.gender,
+      'Date of Birth': w.personal?.dateOfBirth,
+      'State of Origin': w.personal?.stateOfOrigin,
+      'LGA': w.personal?.lga,
+      'Town': w.personal?.townOfOrigin,
+      'Next of Kin Name': w.nextOfKin?.fullName || 'N/A',
+      'Next of Kin Relationship': w.nextOfKin?.relationship || 'N/A',
+      'Next of Kin Phone': w.nextOfKin?.primaryPhone || 'N/A',
+      'Next of Kin State': w.nextOfKin?.stateOfResidence || 'N/A',
       'Registration Date': w.registrationDate,
       'Status': w.status,
     }));
@@ -352,7 +360,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ admin, onLogout,
                   type="text"
                   value={searchQuery}
                   onChange={e => setSearchQuery(e.target.value)}
-                  placeholder="Search name, phone, passport, ID..."
+                  placeholder="Search worker, phone, passport, next of kin, ID..."
                   className="w-full pl-9 pr-3.5 py-2 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-[#006A4E]"
                 />
               </div>
@@ -407,9 +415,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ admin, onLogout,
                     <th className="p-4">Reg ID</th>
                     <th className="p-4">Full Name</th>
                     <th className="p-4">State</th>
-                    <th className="p-4">Saudi City</th>
-                    <th className="p-4">Mobile & WhatsApp</th>
+                    <th className="p-4">Saudi City & Mobile</th>
                     <th className="p-4">Occupation</th>
+                    <th className="p-4 bg-amber-50 text-amber-900 border-x border-amber-200">Next of Kin (Nigeria)</th>
                     <th className="p-4">Status</th>
                     <th className="p-4 text-right">Actions</th>
                   </tr>
@@ -417,13 +425,40 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ admin, onLogout,
                 <tbody className="divide-y divide-slate-200">
                   {filteredWorkers.map(w => (
                     <tr key={w.id} className="hover:bg-slate-50/80 transition-colors">
-                      <td className="p-4 font-mono font-bold text-[#006A4E]">{w.id}</td>
-                      <td className="p-4 font-bold text-slate-900">{w.personal.surname} {w.personal.firstName}</td>
-                      <td className="p-4 text-slate-600">{w.personal.stateOfOrigin}</td>
-                      <td className="p-4 text-slate-600">{w.contact.city}</td>
-                      <td className="p-4 text-slate-600">{w.contact.primarySaudiMobile}</td>
-                      <td className="p-4 text-slate-600">{w.employment.occupation}</td>
-                      <td className="p-4">
+                      <td className="p-4 font-mono font-bold text-[#006A4E] whitespace-nowrap">{w.id}</td>
+                      <td className="p-4 font-bold text-slate-900 whitespace-nowrap">{w.personal?.surname} {w.personal?.firstName}</td>
+                      <td className="p-4 text-slate-600 whitespace-nowrap">{w.personal?.stateOfOrigin}</td>
+                      <td className="p-4 text-slate-600 whitespace-nowrap">
+                        <div className="font-medium text-slate-800">{w.contact?.city}</div>
+                        <div className="text-[11px] text-slate-500 font-mono">{w.contact?.primarySaudiMobile}</div>
+                      </td>
+                      <td className="p-4 text-slate-600">{w.employment?.occupation}</td>
+                      <td className="p-4 bg-amber-50/60 border-x border-amber-200/80">
+                        {w.nextOfKin?.fullName ? (
+                          <div className="space-y-1 min-w-[210px]">
+                            <div className="font-bold text-slate-900 flex items-center flex-wrap gap-1">
+                              <span>{w.nextOfKin.fullName}</span>
+                              {w.nextOfKin.relationship && (
+                                <span className="px-1.5 py-0.5 rounded text-[10px] bg-amber-200/90 text-amber-900 font-semibold">
+                                  {w.nextOfKin.relationship}
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-slate-700 font-mono text-[11px] flex items-center">
+                              <Phone className="w-3 h-3 mr-1 text-amber-700 shrink-0" />
+                              <span>{w.nextOfKin.primaryPhone || 'No Phone'}</span>
+                            </div>
+                            {(w.nextOfKin.stateOfResidence || w.nextOfKin.residentialAddress) && (
+                              <div className="text-[11px] text-slate-500 truncate max-w-[220px]" title={`${w.nextOfKin.residentialAddress || ''}${w.nextOfKin.stateOfResidence ? `, ${w.nextOfKin.stateOfResidence} State` : ''}`}>
+                                {w.nextOfKin.residentialAddress ? `${w.nextOfKin.residentialAddress}, ` : ''}{w.nextOfKin.stateOfResidence ? `${w.nextOfKin.stateOfResidence} State` : ''}
+                              </div>
+                            )}
+                          </div>
+                        ) : (
+                          <span className="text-slate-400 italic">Not provided</span>
+                        )}
+                      </td>
+                      <td className="p-4 whitespace-nowrap">
                         <span className={`px-2.5 py-1 rounded-full font-bold text-[10px] ${
                           w.status === 'Active' ? 'bg-emerald-100 text-emerald-800' :
                           w.status === 'Flagged' ? 'bg-red-100 text-red-800' : 'bg-amber-100 text-amber-800'
@@ -431,7 +466,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ admin, onLogout,
                           {w.status}
                         </span>
                       </td>
-                      <td className="p-4 text-right">
+                      <td className="p-4 text-right whitespace-nowrap">
                         <div className="flex items-center justify-end space-x-2">
                           <button
                             onClick={() => setSelectedWorker(w)}
