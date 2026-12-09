@@ -1,11 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { WorkerRecord, WelfareIncident, AdminUser, AuditLog } from '../types';
 import { fetchAdminDashboardData, createIncident, deleteWorkerRecord } from '../utils/api';
+import { EditWorkerModal } from './EditWorkerModal';
 import * as XLSX from 'xlsx';
 import {
   ShieldCheck, Users, AlertTriangle, FileSpreadsheet, Search, Filter,
   Eye, Printer, Phone, Download, Plus, CheckCircle2, Clock, ShieldAlert,
-  LogOut, RefreshCw, ChevronRight
+  LogOut, RefreshCw, ChevronRight, Pencil
 } from 'lucide-react';
 
 interface AdminDashboardProps {
@@ -32,6 +33,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ admin, onLogout,
 
   // Selected Worker Detail Modal
   const [selectedWorker, setSelectedWorker] = useState<WorkerRecord | null>(null);
+
+  // Editing Worker Modal
+  const [editingWorker, setEditingWorker] = useState<WorkerRecord | null>(null);
+
+  const handleWorkerUpdated = (updated: WorkerRecord) => {
+    setWorkers(prev => prev.map(w => w.id === updated.id ? updated : w));
+    if (selectedWorker && selectedWorker.id === updated.id) {
+      setSelectedWorker(updated);
+    }
+  };
 
   // New Incident Modal
   const [showIncidentModal, setShowIncidentModal] = useState(false);
@@ -467,16 +478,25 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ admin, onLogout,
                         </span>
                       </td>
                       <td className="p-4 text-right whitespace-nowrap">
-                        <div className="flex items-center justify-end space-x-2">
+                        <div className="flex items-center justify-end space-x-1.5">
                           <button
                             onClick={() => setSelectedWorker(w)}
-                            className="bg-[#006A4E] hover:bg-[#00553E] text-white px-3 py-1.5 rounded-lg font-semibold flex items-center text-[11px]"
+                            className="bg-[#006A4E] hover:bg-[#00553E] text-white px-2.5 py-1.5 rounded-lg font-semibold flex items-center text-[11px] cursor-pointer"
+                            title="View details"
                           >
                             <Eye className="w-3.5 h-3.5 mr-1" /> View
                           </button>
                           <button
+                            onClick={() => setEditingWorker(w)}
+                            className="bg-amber-600 hover:bg-amber-700 text-white px-2.5 py-1.5 rounded-lg font-semibold flex items-center text-[11px] cursor-pointer"
+                            title="Edit and correct information"
+                          >
+                            <Pencil className="w-3.5 h-3.5 mr-1" /> Edit
+                          </button>
+                          <button
                             onClick={() => handleDeleteWorker(w.id)}
-                            className="bg-red-600 hover:bg-red-700 text-white px-3 py-1.5 rounded-lg font-semibold flex items-center text-[11px]"
+                            className="bg-red-600 hover:bg-red-700 text-white px-2.5 py-1.5 rounded-lg font-semibold flex items-center text-[11px] cursor-pointer"
+                            title="Delete record"
                           >
                             Delete
                           </button>
@@ -572,12 +592,20 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ admin, onLogout,
                   </h3>
                   <p className="text-xs text-[#006A4E] font-mono font-bold">ID: {selectedWorker.id}</p>
                 </div>
-                <button
-                  onClick={() => setSelectedWorker(null)}
-                  className="bg-slate-200 hover:bg-slate-300 text-slate-800 px-3 py-1.5 rounded-lg text-xs font-bold"
-                >
-                  Close
-                </button>
+                <div className="flex items-center space-x-2">
+                  <button
+                    onClick={() => setEditingWorker(selectedWorker)}
+                    className="bg-amber-600 hover:bg-amber-700 text-white px-3 py-1.5 rounded-lg text-xs font-bold flex items-center cursor-pointer shadow-sm"
+                  >
+                    <Pencil className="w-3.5 h-3.5 mr-1.5" /> Edit Record
+                  </button>
+                  <button
+                    onClick={() => setSelectedWorker(null)}
+                    className="bg-slate-200 hover:bg-slate-300 text-slate-800 px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer"
+                  >
+                    Close
+                  </button>
+                </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
@@ -680,6 +708,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ admin, onLogout,
               </form>
             </div>
           </div>
+        )}
+
+        {/* Edit Worker Modal */}
+        {editingWorker && (
+          <EditWorkerModal
+            worker={editingWorker}
+            isOpen={!!editingWorker}
+            onClose={() => setEditingWorker(null)}
+            onSave={handleWorkerUpdated}
+          />
         )}
       </div>
     </div>

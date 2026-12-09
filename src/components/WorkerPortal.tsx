@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import { WorkerRecord } from '../types';
 import { verifyWorker } from '../utils/api';
 import { RegistrationConfirmationModal } from './RegistrationConfirmationModal';
-import { ShieldCheck, User, Phone, MapPin, FileText, CheckCircle2, AlertCircle, Loader2, LogOut } from 'lucide-react';
+import { EditWorkerModal } from './EditWorkerModal';
+import { ShieldCheck, User, Phone, MapPin, FileText, CheckCircle2, AlertCircle, Loader2, LogOut, Pencil } from 'lucide-react';
 
 interface WorkerPortalProps {
   onLogout: () => void;
@@ -14,6 +15,7 @@ export const WorkerPortal: React.FC<WorkerPortalProps> = ({ onLogout }) => {
   const [loading, setLoading] = useState(false);
   const [worker, setWorker] = useState<WorkerRecord | null>(null);
   const [showCertificate, setShowCertificate] = useState(false);
+  const [showEditModal, setShowEditModal] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
   const handleLogin = async (e: React.FormEvent) => {
@@ -101,27 +103,57 @@ export const WorkerPortal: React.FC<WorkerPortalProps> = ({ onLogout }) => {
         <RegistrationConfirmationModal worker={worker} onClose={() => setShowCertificate(false)} />
       )}
 
+      {showEditModal && (
+        <EditWorkerModal
+          worker={worker}
+          isOpen={showEditModal}
+          onClose={() => setShowEditModal(false)}
+          onSave={updated => setWorker(updated)}
+        />
+      )}
+
       <div className="max-w-4xl mx-auto space-y-8">
+        {/* Banner for editing mistakes */}
+        <div className="bg-amber-50 border border-amber-200 p-4 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-amber-900 text-xs">
+          <div className="flex items-center space-x-2">
+            <span className="font-bold text-sm">Need to correct any mistakes?</span>
+            <span className="text-amber-800">You can edit your name, phone numbers, Saudi address, or next of kin details anytime.</span>
+          </div>
+          <button
+            onClick={() => setShowEditModal(true)}
+            className="self-start sm:self-auto bg-amber-400 hover:bg-amber-500 text-slate-900 px-3.5 py-1.5 rounded-xl font-bold flex items-center shadow-sm cursor-pointer whitespace-nowrap"
+          >
+            <Pencil className="w-3.5 h-3.5 mr-1.5" /> Edit My Record
+          </button>
+        </div>
+
         <div className="bg-[#006A4E] text-white p-6 sm:p-8 rounded-2xl shadow-lg flex flex-col sm:flex-row justify-between items-center">
           <div className="flex items-center space-x-4 mb-4 sm:mb-0">
             <div className="w-14 h-14 rounded-xl bg-white text-[#006A4E] flex items-center justify-center font-bold text-xl shadow">
-              {worker.personal.firstName[0]}
+              {worker.personal?.firstName?.[0] || 'W'}
             </div>
             <div>
               <h2 className="text-xl font-bold">{worker.personal.surname} {worker.personal.firstName} {worker.personal.otherNames}</h2>
               <p className="text-xs text-emerald-200">Registration ID: <span className="font-mono text-amber-300 font-bold">{worker.id}</span></p>
             </div>
           </div>
-          <div className="flex items-center space-x-3">
+          <div className="flex items-center flex-wrap gap-2.5">
+            <button
+              onClick={() => setShowEditModal(true)}
+              className="bg-white hover:bg-slate-100 text-[#006A4E] px-4 py-2 rounded-xl text-xs font-bold shadow flex items-center cursor-pointer transition-colors"
+            >
+              <Pencil className="w-4 h-4 mr-1.5" /> Edit Information
+            </button>
             <button
               onClick={() => setShowCertificate(true)}
-              className="bg-amber-400 hover:bg-amber-500 text-slate-900 px-4 py-2 rounded-xl text-xs font-bold shadow flex items-center"
+              className="bg-amber-400 hover:bg-amber-500 text-slate-900 px-4 py-2 rounded-xl text-xs font-bold shadow flex items-center cursor-pointer"
             >
               <FileText className="w-4 h-4 mr-1.5" /> Download Certificate
             </button>
             <button
               onClick={() => { setWorker(null); onLogout(); }}
-              className="bg-red-600 hover:bg-red-700 text-white px-3 py-2 rounded-xl text-xs font-semibold"
+              className="bg-red-600 hover:bg-red-700 text-white px-3 py-2 rounded-xl text-xs font-semibold cursor-pointer"
+              title="Logout"
             >
               <LogOut className="w-4 h-4" />
             </button>

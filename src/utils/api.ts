@@ -427,3 +427,31 @@ export async function deleteWorkerRecord(id: string): Promise<void> {
     method: 'DELETE',
   }).catch(() => {});
 }
+
+export async function updateWorkerRecord(id: string, updatedWorker: WorkerRecord): Promise<WorkerRecord> {
+  const store = loadStore();
+  const index = store.workers.findIndex(w => w.id.toLowerCase() === id.toLowerCase());
+  const finalWorker: WorkerRecord = {
+    ...updatedWorker,
+    id, // preserve ID
+  };
+
+  if (index !== -1) {
+    store.workers[index] = finalWorker;
+  } else {
+    store.workers.unshift(finalWorker);
+  }
+
+  appendAudit(store, 'Portal Officer / Worker', 'UPDATE_WORKER', `Updated record for worker ${id}`, id);
+  saveStore(store);
+
+  // Save to Firestore & backend server
+  await saveWorkerToFirestore(finalWorker);
+  tryApiFetch(`/api/workers/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(finalWorker),
+  }).catch(() => {});
+
+  return finalWorker;
+}
