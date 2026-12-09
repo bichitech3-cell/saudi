@@ -1,5 +1,7 @@
-import { INITIAL_WORKERS, INITIAL_INCIDENTS, INITIAL_ADMINS, INITIAL_AUDIT_LOGS } from '../data/seedData';
+import { INITIAL_ADMINS, INITIAL_AUDIT_LOGS } from '../data/seedData';
 import type { WorkerRecord, WelfareIncident, AdminUser, AuditLog } from '../types';
+import { db } from './firebase';
+import { collection, doc, getDoc, getDocs, setDoc, deleteDoc, query } from 'firebase/firestore';
 
 const STORAGE_KEY = 'nwsa_portal_store_v1';
 
@@ -12,17 +14,12 @@ interface LocalStore {
 }
 
 function getInitialStore(): LocalStore {
-  const maxSeq = INITIAL_WORKERS.reduce((max, w) => {
-    const num = parseInt(w.id.split('-').pop() || '0', 10);
-    return Number.isNaN(num) ? max : Math.max(max, num);
-  }, 0);
-
   return {
-    workers: [...INITIAL_WORKERS],
-    incidents: [...INITIAL_INCIDENTS],
+    workers: [],
+    incidents: [],
     admins: [...INITIAL_ADMINS],
     auditLogs: [...INITIAL_AUDIT_LOGS],
-    nextWorkerSeq: maxSeq + 1,
+    nextWorkerSeq: 1,
   };
 }
 
@@ -70,6 +67,62 @@ function appendAudit(store: LocalStore, adminName: string, action: string, detai
   });
 }
 
+// Firestore helpers
+async function saveWorkerToFirestore(worker: WorkerRecord): Promise<void> {
+  try {
+    const ref = doc(db, 'workers', worker.id);
+    await setDoc(ref, worker);
+  } catch (err) {
+    console.error('Failed to save worker to Firestore', err);
+  }
+}
+
+async function saveIncidentToFirestore(incident: WelfareIncident): Promise<void> {
+  try {
+    const ref = doc(db, 'incidents', incident.id);
+    await setDoc(ref, incident);
+  } catch (err) {
+    console.error('Failed to save incident to Firestore', err);
+  }
+}
+
+async function deleteWorkerFromFirestore(id: string): Promise<void> {
+  try {
+    const ref = doc(db, 'workers', id);
+    await deleteDoc(ref);
+  } catch (err) {
+    console.error('Failed to delete worker from Firestore', err);
+  }
+}
+
+async function fetchWorkersFromFirestore(): Promise<WorkerRecord[]> {
+  try {
+    const snap = await getDocs(collection(db, 'workers'));
+    const list: WorkerRecord[] = [];
+    snap.forEach(d => {
+      list.push(d.data() as WorkerRecord);
+    });
+    return list;
+  } catch (err) {
+    console.error('Failed to fetch workers from Firestore', err);
+    return [];
+  }
+}
+
+async function fetchIncidentsFromFirestore(): Promise<WelfareIncident[]> {
+  try {
+    const snap = await getDocs(collection(db, 'incidents'));
+    const list: WelfareIncident[] = [];
+    snap.forEach(d => {
+      list.push(d.data() as WelfareIncident);
+    });
+    return list;
+  } catch (err) {
+    console.error('Failed to fetch incidents from Firestore', err);
+    return [];
+  }
+}
+
 async function tryApiFetch<T>(
   url: string,
   options?: RequestInit
@@ -109,31 +162,13 @@ async function tryApiFetch<T>(
 }
 
 export async function registerWorker(formData: any): Promise<WorkerRecord> {
-  const apiResult = await tryApiFetch<WorkerRecord>('/api/workers', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(formData),
-  });
-
   const store = loadStore();
-
-  if (apiResult.handled) {
-    if (!apiResult.data || !apiResult.data.id) {
-      throw new Error('Unexpected response from server. Please try again.');
-    }
-    // Also sync to client localStorage store
-    if (!store.workers.some(w => w.id === apiResult.data.id)) {
-      store.workers.unshift(apiResult.data);
-      store.nextWorkerSeq = Math.max(store.nextWorkerSeq, parseInt(apiResult.data.id.split('-').pop() || '0', 10) + 1);
-      saveStore(store);
-    }
-    return apiResult.data;
-  }
 
   const passportNo = formData.travel?.passportNumber?.trim();
   if (passportNo) {
+    // Check duplicates across store
     const duplicate = store.workers.find(
-      w => w.travel.passportNumber.trim().toLowerCase() === passportNo.toLowerCase()
+      w => w.travel?.passportNumber?.trim().toLowerCase() === passportNo.toLowerCase()
     );
     if (duplicate) {
       throw new Error(
@@ -142,8 +177,16 @@ export async function registerWorker(formData: any): Promise<WorkerRecord> {
     }
   }
 
+  // Calculate next sequence ID
+  const maxSeq = store.workers.reduce((max, w) => {
+    const num = parseInt(w.id.split('-').pop() || '0', 10);
+    return Number.isNaN(num) ? max : Math.max(max, num);
+  }, 0);
+  const nextSeq = Math.max(store.nextWorkerSeq, maxSeq + 1);
+  store.nextWorkerSeq = nextSeq + 1;
+
   const year = new Date().getFullYear();
-  const id = `NWSA-${year}-${(store.nextWorkerSeq++).toString().padStart(6, '0')}`;
+  const id = `NWSA-${year}-${nextSeq.toString().padStart(6, '0')}`;
 
   let age = 30;
   if (formData.personal?.dateOfBirth) {
@@ -176,21 +219,46 @@ export async function registerWorker(formData: any): Promise<WorkerRecord> {
   store.workers.unshift(newWorker);
   appendAudit(store, 'Self-Service Portal', 'REGISTER_WORKER', `New worker registered successfully with ID ${id}`, id);
   saveStore(store);
+
+  // Save to Firestore & Server API in background
+  await saveWorkerToFirestore(newWorker);
+  tryApiFetch('/api/workers', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(formData),
+  }).catch(() => {});
+
   return newWorker;
 }
 
 export async function verifyWorker(registrationNumber: string, phoneOrDob: string): Promise<WorkerRecord> {
-  const apiResult = await tryApiFetch<WorkerRecord>('/api/workers/verify', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ registrationNumber, phoneOrDob }),
-  });
-  if (apiResult.handled) return apiResult.data;
-
   const store = loadStore();
-  const worker = store.workers.find(
+  // Check local store first
+  let worker = store.workers.find(
     w => w.id.toLowerCase() === registrationNumber.trim().toLowerCase()
   );
+
+  if (!worker) {
+    // Try fetching from Firestore directly
+    try {
+      const docRef = doc(db, 'workers', registrationNumber.trim().toUpperCase());
+      const snap = await getDoc(docRef);
+      if (snap.exists()) {
+        worker = snap.data() as WorkerRecord;
+      }
+    } catch {}
+  }
+
+  if (!worker) {
+    // Try API
+    const apiResult = await tryApiFetch<WorkerRecord>('/api/workers/verify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ registrationNumber, phoneOrDob }),
+    });
+    if (apiResult.handled) return apiResult.data;
+  }
+
   if (!worker) {
     throw new Error('Registration number not found in database.');
   }
@@ -209,21 +277,7 @@ export async function verifyWorker(registrationNumber: string, phoneOrDob: strin
 }
 
 export async function createIncident(incidentData: any): Promise<WelfareIncident> {
-  const apiResult = await tryApiFetch<WelfareIncident>('/api/incidents', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(incidentData),
-  });
-
   const store = loadStore();
-  if (apiResult.handled) {
-    if (!store.incidents.some(i => i.id === apiResult.data.id)) {
-      store.incidents.unshift(apiResult.data);
-      saveStore(store);
-    }
-    return apiResult.data;
-  }
-
   const newIncident: WelfareIncident = {
     id: `INC-${new Date().getFullYear()}-${(store.incidents.length + 1).toString().padStart(3, '0')}`,
     actionTaken: 'Pending initial review',
@@ -248,17 +302,18 @@ export async function createIncident(incidentData: any): Promise<WelfareIncident
     incidentData.workerId
   );
   saveStore(store);
+
+  await saveIncidentToFirestore(newIncident);
+  tryApiFetch('/api/incidents', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(incidentData),
+  }).catch(() => {});
+
   return newIncident;
 }
 
 export async function adminLogin(email: string, password: string): Promise<AdminUser> {
-  const apiResult = await tryApiFetch<AdminUser>('/api/auth/admin-login', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, password }),
-  });
-  if (apiResult.handled) return apiResult.data;
-
   const store = loadStore();
   if (email && email.trim().toLowerCase() === 'asbichi' && password === 'Mamawalid12#') {
     const admin: AdminUser = store.admins[0] || {
@@ -280,6 +335,13 @@ export async function adminLogin(email: string, password: string): Promise<Admin
     return admin;
   }
 
+  const apiResult = await tryApiFetch<AdminUser>('/api/auth/admin-login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password }),
+  });
+  if (apiResult.handled) return apiResult.data;
+
   throw new Error('Invalid administrator username or password');
 }
 
@@ -289,44 +351,41 @@ export async function fetchAdminDashboardData(): Promise<{
   stats: any;
   auditLogs: AuditLog[];
 }> {
-  const [wRes, iRes, sRes, audRes] = await Promise.all([
+  // Fetch from Firestore, API, and LocalStore and combine
+  const [firestoreWorkers, firestoreIncidents, apiWRes, apiIRes, apiAudRes] = await Promise.all([
+    fetchWorkersFromFirestore(),
+    fetchIncidentsFromFirestore(),
     tryApiFetch<WorkerRecord[]>('/api/workers'),
     tryApiFetch<WelfareIncident[]>('/api/incidents'),
-    tryApiFetch<any>('/api/stats'),
     tryApiFetch<AuditLog[]>('/api/audit-logs'),
   ]);
 
   const store = loadStore();
 
-  let workers = wRes.handled ? wRes.data : store.workers;
   const workerMap = new Map<string, WorkerRecord>();
-  // Include store.workers first or wRes.data first, combining both
-  workers.forEach(w => workerMap.set(w.id, w));
-  store.workers.forEach(w => {
-    if (!workerMap.has(w.id)) {
-      workerMap.set(w.id, w);
-    }
-  });
-  workers = Array.from(workerMap.values());
+  store.workers.forEach(w => workerMap.set(w.id, w));
+  if (apiWRes.handled) {
+    apiWRes.data.forEach(w => workerMap.set(w.id, w));
+  }
+  firestoreWorkers.forEach(w => workerMap.set(w.id, w));
+  const workers = Array.from(workerMap.values());
 
-  let incidents = iRes.handled ? iRes.data : store.incidents;
   const incidentMap = new Map<string, WelfareIncident>();
-  incidents.forEach(i => incidentMap.set(i.id, i));
-  store.incidents.forEach(i => {
-    if (!incidentMap.has(i.id)) {
-      incidentMap.set(i.id, i);
-    }
-  });
-  incidents = Array.from(incidentMap.values());
+  store.incidents.forEach(i => incidentMap.set(i.id, i));
+  if (apiIRes.handled) {
+    apiIRes.data.forEach(i => incidentMap.set(i.id, i));
+  }
+  firestoreIncidents.forEach(i => incidentMap.set(i.id, i));
+  const incidents = Array.from(incidentMap.values());
 
-  let auditLogs = audRes.handled ? audRes.data : store.auditLogs;
+  const auditLogs = apiAudRes.handled ? apiAudRes.data : store.auditLogs;
 
   const statesMap: Record<string, number> = {};
   const regionsMap: Record<string, number> = {};
   workers.forEach(w => {
-    const st = w.personal.stateOfOrigin || 'Unknown';
+    const st = w.personal?.stateOfOrigin || 'Unknown';
     statesMap[st] = (statesMap[st] || 0) + 1;
-    const reg = w.contact.region || 'Riyadh Province';
+    const reg = w.contact?.region || 'Riyadh Province';
     regionsMap[reg] = (regionsMap[reg] || 0) + 1;
   });
 
@@ -335,10 +394,10 @@ export async function fetchAdminDashboardData(): Promise<{
     incidents,
     stats: {
       totalWorkers: workers.length,
-      maleWorkers: workers.filter(w => w.personal.gender === 'Male').length,
-      femaleWorkers: workers.filter(w => w.personal.gender === 'Female').length,
-      employedWorkers: workers.filter(w => w.employment.employmentStatus === 'Currently Employed').length,
-      unemployedWorkers: workers.filter(w => w.employment.employmentStatus === 'Unemployed').length,
+      maleWorkers: workers.filter(w => w.personal?.gender === 'Male').length,
+      femaleWorkers: workers.filter(w => w.personal?.gender === 'Female').length,
+      employedWorkers: workers.filter(w => w.employment?.employmentStatus === 'Currently Employed').length,
+      unemployedWorkers: workers.filter(w => w.employment?.employmentStatus === 'Unemployed').length,
       welfareCases: workers.filter(w => w.hasWelfareIssue).length,
       emergencyCasesCount: incidents.filter(i => i.status !== 'Resolved' && i.status !== 'Closed').length,
       statesDistribution: statesMap,
@@ -349,10 +408,6 @@ export async function fetchAdminDashboardData(): Promise<{
 }
 
 export async function deleteWorkerRecord(id: string): Promise<void> {
-  const apiResult = await tryApiFetch<{ success: boolean }>(`/api/workers/${encodeURIComponent(id)}`, {
-    method: 'DELETE',
-  });
-
   const store = loadStore();
   const index = store.workers.findIndex(w => w.id.toLowerCase() === id.toLowerCase());
   if (index !== -1) {
@@ -360,9 +415,8 @@ export async function deleteWorkerRecord(id: string): Promise<void> {
     saveStore(store);
   }
 
-  if (apiResult.handled) return;
-
-  if (index === -1) {
-    throw new Error('Worker not found');
-  }
+  await deleteWorkerFromFirestore(id);
+  tryApiFetch(`/api/workers/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  }).catch(() => {});
 }

@@ -1,0 +1,41 @@
+{
+  "entities": {
+    "Worker": {
+      "title": "Worker Record",
+      "description": "Nigerian worker registration record in Saudi Arabia",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 32, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "registrationDate": { "type": "string", "maxLength": 32 },
+        "status": { "type": "string", "maxLength": 32 },
+        "hasWelfareIssue": { "type": "boolean" },
+        "completionScore": { "type": "number" }
+      },
+      "required": ["id"]
+    },
+    "Incident": {
+      "title": "Welfare Incident",
+      "description": "Welfare or emergency incident report",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 32, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "workerId": { "type": "string", "maxLength": 32 },
+        "workerName": { "type": "string", "maxLength": 128 },
+        "category": { "type": "string", "maxLength": 64 },
+        "status": { "type": "string", "maxLength": 32 },
+        "dateReported": { "type": "string", "maxLength": 32 }
+      },
+      "required": ["id", "workerName", "category"]
+    }
+  },
+  "firestore": {
+    "/workers/{workerId}": {
+      "schema": { "$ref": "#/entities/Worker" },
+      "description": "Workers collection"
+    },
+    "/incidents/{incidentId}": {
+      "schema": { "$ref": "#/entities/Incident" },
+      "description": "Incidents collection"
+    }
+  }
+}
