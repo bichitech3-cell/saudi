@@ -1,12 +1,12 @@
 import React, { useState, useEffect } from 'react';
-import { WorkerRecord, WelfareIncident, AdminUser, AuditLog } from '../types';
-import { fetchAdminDashboardData, createIncident, deleteWorkerRecord } from '../utils/api';
+import { WorkerRecord, WelfareIncident, AdminUser, AuditLog, ReturneeRecord } from '../types';
+import { fetchAdminDashboardData, createIncident, deleteWorkerRecord, deleteReturneeRecord } from '../utils/api';
 import { EditWorkerModal } from './EditWorkerModal';
 import * as XLSX from 'xlsx';
 import {
   ShieldCheck, Users, AlertTriangle, FileSpreadsheet, Search, Filter,
   Eye, Printer, Phone, Download, Plus, CheckCircle2, Clock, ShieldAlert,
-  LogOut, RefreshCw, ChevronRight, Pencil
+  LogOut, RefreshCw, ChevronRight, Pencil, HeartHandshake, UserCheck, MessageSquare
 } from 'lucide-react';
 
 interface AdminDashboardProps {
@@ -16,14 +16,15 @@ interface AdminDashboardProps {
 }
 
 export const AdminDashboard: React.FC<AdminDashboardProps> = ({ admin, onLogout, setCurrentView }) => {
-  const [activeTab, setActiveTab] = useState<'workers' | 'incidents' | 'stats' | 'audit'>('workers');
+  const [activeTab, setActiveTab] = useState<'workers' | 'returnees' | 'incidents' | 'stats' | 'audit'>('workers');
   const [workers, setWorkers] = useState<WorkerRecord[]>([]);
+  const [returnees, setReturnees] = useState<ReturneeRecord[]>([]);
   const [incidents, setIncidents] = useState<WelfareIncident[]>([]);
   const [stats, setStats] = useState<any>(null);
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
   const [loading, setLoading] = useState(false);
 
-  // Filters & Search
+  // Filters & Search for Workers
   const [searchQuery, setSearchQuery] = useState('');
   const [stateFilter, setStateFilter] = useState('');
   const [regionFilter, setRegionFilter] = useState('');
@@ -31,8 +32,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ admin, onLogout,
   const [welfareOnly, setWelfareOnly] = useState(false);
   const [genderTab, setGenderTab] = useState<'All' | 'Male' | 'Female'>('All');
 
-  // Selected Worker Detail Modal
+  // Filters & Search for Returnees
+  const [returneeSearch, setReturneeSearch] = useState('');
+  const [returneeStateFilter, setReturneeStateFilter] = useState('');
+  const [returneeSupportFilter, setReturneeSupportFilter] = useState('');
+
+  // Selected Detail Modals
   const [selectedWorker, setSelectedWorker] = useState<WorkerRecord | null>(null);
+  const [selectedReturnee, setSelectedReturnee] = useState<ReturneeRecord | null>(null);
 
   // Editing Worker Modal
   const [editingWorker, setEditingWorker] = useState<WorkerRecord | null>(null);
@@ -62,6 +69,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ admin, onLogout,
     try {
       const data = await fetchAdminDashboardData();
       setWorkers(data.workers);
+      setReturnees(data.returnees || []);
       setIncidents(data.incidents);
       setStats(data.stats);
       setAuditLogs(data.auditLogs);
@@ -99,6 +107,50 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ admin, onLogout,
     if (welfareOnly && !w.hasWelfareIssue) return false;
     return true;
   });
+
+  // Filtered Returnees (Nigerians returned from Saudi)
+  const filteredReturnees = returnees.filter(r => {
+    if (returneeSearch) {
+      const q = returneeSearch.toLowerCase();
+      const match =
+        r.id?.toLowerCase().includes(q) ||
+        r.personal?.surname?.toLowerCase().includes(q) ||
+        r.personal?.firstName?.toLowerCase().includes(q) ||
+        (r.personal?.otherNames && r.personal?.otherNames.toLowerCase().includes(q)) ||
+        r.personal?.phone?.toLowerCase().includes(q) ||
+        (r.personal?.whatsapp && r.personal?.whatsapp.toLowerCase().includes(q)) ||
+        r.personal?.currentResidenceState?.toLowerCase().includes(q) ||
+        r.personal?.stateOfOrigin?.toLowerCase().includes(q) ||
+        r.saudiHistory?.saudiCity?.toLowerCase().includes(q) ||
+        r.saudiHistory?.occupationInSaudi?.toLowerCase().includes(q) ||
+        r.reintegration?.skillsOrTrade?.toLowerCase().includes(q) ||
+        r.reintegration?.supportNeeded?.toLowerCase().includes(q) ||
+        r.nextOfKin?.fullName?.toLowerCase().includes(q);
+      if (!match) return false;
+    }
+    if (returneeStateFilter) {
+      const st = returneeStateFilter.toLowerCase();
+      const resState = (r.personal?.currentResidenceState || '').toLowerCase();
+      const origState = (r.personal?.stateOfOrigin || '').toLowerCase();
+      if (resState !== st && origState !== st) return false;
+    }
+    if (returneeSupportFilter) {
+      if (!r.reintegration?.supportNeeded?.toLowerCase().includes(returneeSupportFilter.toLowerCase())) {
+        return false;
+      }
+    }
+    return true;
+  });
+
+  const handleDeleteReturnee = async (id: string) => {
+    if (!confirm(`Are you sure you want to delete returnee record ${id}?`)) return;
+    try {
+      await deleteReturneeRecord(id);
+      fetchData();
+    } catch (err) {
+      alert('Error deleting returnee record');
+    }
+  };
 
   // Excel Export Module using xlsx
   const handleExportExcel = () => {
@@ -186,8 +238,37 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ admin, onLogout,
     const ws5 = XLSX.utils.json_to_sheet(ws5Data);
     XLSX.utils.book_append_sheet(wb, ws5, 'Welfare Cases');
 
+    // Sheet 6: Returned Citizens (Returnees)
+    const ws6Data = returnees.map(r => ({
+      'Returnee ID': r.id,
+      'Registration Date': r.registrationDate,
+      'Full Name': `${r.personal?.surname} ${r.personal?.firstName} ${r.personal?.otherNames || ''}`.trim(),
+      'Gender': r.personal?.gender,
+      'Date of Birth': r.personal?.dateOfBirth,
+      'Nigerian Phone': r.personal?.phone,
+      'WhatsApp Number': r.personal?.whatsapp || r.personal?.phone,
+      'Email': r.personal?.email || '',
+      'State of Origin': r.personal?.stateOfOrigin,
+      'Current Residence State': r.personal?.currentResidenceState,
+      'Current Address': r.personal?.currentAddress,
+      'Former Saudi City': r.saudiHistory?.saudiCity,
+      'Occupation in Saudi': r.saudiHistory?.occupationInSaudi,
+      'Year Returned': r.saudiHistory?.yearReturned,
+      'Duration in Saudi': r.saudiHistory?.durationInSaudi,
+      'Pending Claims': r.saudiHistory?.hasPendingClaims ? `Yes: ${r.saudiHistory?.pendingClaimsDescription || ''}` : 'No',
+      'Employment in Nigeria': r.reintegration?.currentEmploymentStatus,
+      'Skills / Trade': r.reintegration?.skillsOrTrade,
+      'Support Requested': r.reintegration?.supportNeeded,
+      'Next of Kin Name': r.nextOfKin?.fullName || 'N/A',
+      'Next of Kin Phone': r.nextOfKin?.phone || 'N/A',
+      'Next of Kin Relationship': r.nextOfKin?.relationship || 'N/A',
+      'Status': r.status,
+    }));
+    const ws6 = XLSX.utils.json_to_sheet(ws6Data);
+    XLSX.utils.book_append_sheet(wb, ws6, 'Returned Citizens');
+
     // Write file
-    XLSX.writeFile(wb, `NWSA_Workers_Report_${new Date().toISOString().split('T')[0]}.xlsx`);
+    XLSX.writeFile(wb, `NWSA_Citizens_and_Workers_Report_${new Date().toISOString().split('T')[0]}.xlsx`);
   };
 
   const handleCreateIncident = async (e: React.FormEvent) => {
@@ -259,8 +340,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ admin, onLogout,
               <div className="text-2xl font-black text-slate-900 mt-1">{stats.femaleWorkers}</div>
             </div>
             <div className="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
-              <div className="text-xs text-emerald-600 font-bold uppercase">Employed</div>
-              <div className="text-2xl font-black text-slate-900 mt-1">{stats.employedWorkers}</div>
+              <div className="text-xs text-teal-700 font-bold uppercase">Returned Citizens</div>
+              <div className="text-2xl font-black text-teal-800 mt-1">{returnees.length}</div>
             </div>
             <div className="bg-white p-5 rounded-xl shadow-sm border border-slate-200">
               <div className="text-xs text-amber-600 font-bold uppercase">Welfare Cases</div>
@@ -275,26 +356,34 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ admin, onLogout,
 
         {/* Navigation Tabs & Excel Export Button */}
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white p-4 rounded-xl shadow-sm border border-slate-200">
-          <div className="flex space-x-2">
+          <div className="flex flex-wrap gap-2">
             <button
               onClick={() => setActiveTab('workers')}
-              className={`px-4 py-2 rounded-lg text-xs font-bold transition-colors ${
+              className={`px-4 py-2 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
                 activeTab === 'workers' ? 'bg-[#006A4E] text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
               }`}
             >
               Worker Database ({workers.length})
             </button>
             <button
+              onClick={() => setActiveTab('returnees')}
+              className={`px-4 py-2 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                activeTab === 'returnees' ? 'bg-[#006A4E] text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+              }`}
+            >
+              Returned Citizens ({returnees.length})
+            </button>
+            <button
               onClick={() => setActiveTab('incidents')}
-              className={`px-4 py-2 rounded-lg text-xs font-bold transition-colors ${
+              className={`px-4 py-2 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
                 activeTab === 'incidents' ? 'bg-[#006A4E] text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
               }`}
             >
-              Emergency & Welfare Incidents ({incidents.length})
+              Emergency Incidents ({incidents.length})
             </button>
             <button
               onClick={() => setActiveTab('audit')}
-              className={`px-4 py-2 rounded-lg text-xs font-bold transition-colors ${
+              className={`px-4 py-2 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
                 activeTab === 'audit' ? 'bg-[#006A4E] text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
               }`}
             >
@@ -302,24 +391,30 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ admin, onLogout,
             </button>
           </div>
 
-          <div className="flex items-center space-x-3">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               onClick={() => setCurrentView('register')}
-              className="bg-[#006A4E] hover:bg-[#00553E] text-white px-4 py-2 rounded-lg text-xs font-bold shadow flex items-center"
+              className="bg-[#006A4E] hover:bg-[#00553E] text-white px-3 py-2 rounded-lg text-xs font-bold shadow flex items-center cursor-pointer"
             >
-              <Plus className="w-4 h-4 mr-1.5" /> Add New Record
+              <Plus className="w-3.5 h-3.5 mr-1" /> Add Worker
+            </button>
+            <button
+              onClick={() => setCurrentView('returnee-register')}
+              className="bg-teal-700 hover:bg-teal-800 text-white px-3 py-2 rounded-lg text-xs font-bold shadow flex items-center cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5 mr-1" /> Register Returnee
             </button>
             <button
               onClick={handleExportExcel}
-              className="bg-emerald-700 hover:bg-emerald-800 text-white px-4 py-2 rounded-lg text-xs font-bold shadow flex items-center"
+              className="bg-emerald-700 hover:bg-emerald-800 text-white px-3 py-2 rounded-lg text-xs font-bold shadow flex items-center cursor-pointer"
             >
-              <FileSpreadsheet className="w-4 h-4 mr-2" /> Export Excel (.xlsx)
+              <FileSpreadsheet className="w-3.5 h-3.5 mr-1.5" /> Export Excel
             </button>
             <button
               onClick={() => setShowIncidentModal(true)}
-              className="bg-[#004D38] hover:bg-[#003B2B] text-white px-4 py-2 rounded-lg text-xs font-bold shadow flex items-center"
+              className="bg-[#004D38] hover:bg-[#003B2B] text-white px-3 py-2 rounded-lg text-xs font-bold shadow flex items-center cursor-pointer"
             >
-              <Plus className="w-4 h-4 mr-1.5" /> Log Incident
+              <Plus className="w-3.5 h-3.5 mr-1" /> Log Incident
             </button>
           </div>
         </div>
@@ -510,6 +605,219 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ admin, onLogout,
           </div>
         )}
 
+        {/* TAB: RETURNED CITIZENS */}
+        {activeTab === 'returnees' && (
+          <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden space-y-4">
+            {/* Top Info Banner for Returnees */}
+            <div className="p-6 border-b border-slate-200 bg-gradient-to-r from-emerald-50 via-teal-50 to-white flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="p-1.5 rounded-lg bg-teal-100 text-teal-800">
+                    <HeartHandshake className="w-5 h-5" />
+                  </span>
+                  <h3 className="text-base font-bold text-slate-900">
+                    Returned Nigerian Citizens Database ({returnees.length})
+                  </h3>
+                </div>
+                <p className="text-xs text-slate-600 mt-1">
+                  Nigerians returned from Saudi Arabia registered for government contact, empowerment programs, and consular support.
+                </p>
+              </div>
+
+              <button
+                onClick={() => setCurrentView('returnee-register')}
+                className="bg-teal-700 hover:bg-teal-800 text-white px-3.5 py-2 rounded-lg text-xs font-bold shadow flex items-center gap-1.5 shrink-0 cursor-pointer"
+              >
+                <Plus className="w-4 h-4" /> Register New Returnee
+              </button>
+            </div>
+
+            {/* Returnees Search & Filters Bar */}
+            <div className="p-6 border-b border-slate-200 bg-slate-50 grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="relative">
+                <span className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
+                  <Search className="w-4 h-4" />
+                </span>
+                <input
+                  type="text"
+                  value={returneeSearch}
+                  onChange={e => setReturneeSearch(e.target.value)}
+                  placeholder="Search name, phone, WhatsApp, Saudi city, skill, ID..."
+                  className="w-full pl-9 pr-3.5 py-2 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-[#006A4E]"
+                />
+              </div>
+
+              <div>
+                <select
+                  value={returneeStateFilter}
+                  onChange={e => setReturneeStateFilter(e.target.value)}
+                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-[#006A4E]"
+                >
+                  <option value="">All Nigerian States of Residence</option>
+                  <option value="Kano">Kano</option>
+                  <option value="Kaduna">Kaduna</option>
+                  <option value="Lagos">Lagos</option>
+                  <option value="Abuja">FCT - Abuja</option>
+                  <option value="Oyo">Oyo</option>
+                  <option value="Borno">Borno</option>
+                  <option value="Sokoto">Sokoto</option>
+                  <option value="Katsina">Katsina</option>
+                  <option value="Jigawa">Jigawa</option>
+                  <option value="Bauchi">Bauchi</option>
+                  <option value="Anambra">Anambra</option>
+                  <option value="Edo">Edo</option>
+                  <option value="Rivers">Rivers</option>
+                </select>
+              </div>
+
+              <div>
+                <select
+                  value={returneeSupportFilter}
+                  onChange={e => setReturneeSupportFilter(e.target.value)}
+                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-[#006A4E]"
+                >
+                  <option value="">All Support Categories</option>
+                  <option value="Employment">Job Placement / Employment</option>
+                  <option value="Business">Small Business Grant / Loan</option>
+                  <option value="Training">Vocational Skills / Training</option>
+                  <option value="Unpaid">Unpaid Saudi Salaries / Claims</option>
+                  <option value="Medical">Medical / Welfare Assistance</option>
+                </select>
+              </div>
+            </div>
+
+            {/* Returnees Table */}
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="bg-slate-100 text-slate-700 uppercase font-bold border-b border-slate-200">
+                    <th className="p-4">Returnee ID</th>
+                    <th className="p-4">Full Name</th>
+                    <th className="p-4">Nigerian Contact</th>
+                    <th className="p-4">Current Residence</th>
+                    <th className="p-4">Saudi Experience</th>
+                    <th className="p-4">Skills & Support Needed</th>
+                    <th className="p-4 bg-amber-50 text-amber-900 border-x border-amber-200">Next of Kin</th>
+                    <th className="p-4 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200">
+                  {filteredReturnees.length === 0 ? (
+                    <tr>
+                      <td colSpan={8} className="p-8 text-center text-slate-500">
+                        No returned citizen records found matching your filters.
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredReturnees.map(r => (
+                      <tr key={r.id} className="hover:bg-slate-50/80 transition-colors">
+                        <td className="p-4 font-mono font-bold text-teal-800 whitespace-nowrap">
+                          {r.id}
+                        </td>
+                        <td className="p-4 whitespace-nowrap">
+                          <div className="font-bold text-slate-900">
+                            {r.personal.surname} {r.personal.firstName} {r.personal.otherNames || ''}
+                          </div>
+                          <div className="text-[11px] text-slate-500">
+                            {r.personal.gender} • Origin: {r.personal.stateOfOrigin || 'N/A'}
+                          </div>
+                        </td>
+                        <td className="p-4 whitespace-nowrap">
+                          <a
+                            href={`tel:${r.personal.phone}`}
+                            className="font-mono font-bold text-emerald-700 hover:underline flex items-center gap-1"
+                          >
+                            <Phone className="w-3 h-3 text-emerald-600" />
+                            {r.personal.phone}
+                          </a>
+                          {r.personal.whatsapp && (
+                            <a
+                              href={`https://wa.me/${r.personal.whatsapp.replace(/[^0-9]/g, '')}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="text-[11px] text-teal-600 hover:underline flex items-center gap-1 mt-0.5"
+                            >
+                              <MessageSquare className="w-3 h-3 text-teal-600" />
+                              WhatsApp: {r.personal.whatsapp}
+                            </a>
+                          )}
+                        </td>
+                        <td className="p-4">
+                          <div className="font-semibold text-slate-800">
+                            {r.personal.currentResidenceState} State
+                          </div>
+                          <div className="text-[11px] text-slate-500 truncate max-w-[180px]">
+                            {r.personal.currentAddress || 'No street address specified'}
+                          </div>
+                        </td>
+                        <td className="p-4">
+                          <div className="font-medium text-slate-800">
+                            {r.saudiHistory.saudiCity} ({r.saudiHistory.occupationInSaudi || 'N/A'})
+                          </div>
+                          <div className="text-[11px] text-slate-500">
+                            Returned: <span className="font-semibold text-slate-700">{r.saudiHistory.yearReturned}</span>
+                            {r.saudiHistory.hasPendingClaims && (
+                              <span className="ml-1.5 px-1.5 py-0.5 rounded-sm bg-amber-100 text-amber-800 font-bold text-[10px]">
+                                Has Unpaid Claims
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="p-4">
+                          <div className="font-semibold text-blue-700">
+                            {r.reintegration.supportNeeded}
+                          </div>
+                          <div className="text-[11px] text-slate-500">
+                            Skills: {r.reintegration.skillsOrTrade || 'General'}
+                          </div>
+                        </td>
+                        <td className="p-4 bg-amber-50/60 border-x border-amber-200/80">
+                          {r.nextOfKin?.fullName ? (
+                            <div className="space-y-0.5 min-w-[180px]">
+                              <div className="font-bold text-slate-900">
+                                {r.nextOfKin.fullName}
+                                {r.nextOfKin.relationship && (
+                                  <span className="ml-1 px-1.5 py-0.5 rounded text-[10px] bg-amber-200/90 text-amber-900 font-semibold">
+                                    {r.nextOfKin.relationship}
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-slate-700 font-mono text-[11px] flex items-center">
+                                <Phone className="w-3 h-3 mr-1 text-amber-700 shrink-0" />
+                                <span>{r.nextOfKin.phone || 'No Phone'}</span>
+                              </div>
+                            </div>
+                          ) : (
+                            <span className="text-slate-400 italic">No contact provided</span>
+                          )}
+                        </td>
+                        <td className="p-4 text-right whitespace-nowrap">
+                          <div className="flex items-center justify-end space-x-1.5">
+                            <button
+                              onClick={() => setSelectedReturnee(r)}
+                              className="bg-teal-700 hover:bg-teal-800 text-white px-2.5 py-1.5 rounded-lg font-semibold flex items-center text-[11px] cursor-pointer"
+                              title="View full record"
+                            >
+                              <Eye className="w-3.5 h-3.5 mr-1" /> View
+                            </button>
+                            <button
+                              onClick={() => handleDeleteReturnee(r.id)}
+                              className="bg-red-600 hover:bg-red-700 text-white px-2.5 py-1.5 rounded-lg font-semibold flex items-center text-[11px] cursor-pointer"
+                              title="Delete record"
+                            >
+                              Delete
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
         {/* TAB 2: INCIDENTS */}
         {activeTab === 'incidents' && (
           <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 space-y-6">
@@ -633,6 +941,137 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ admin, onLogout,
                   <div><strong className="text-amber-800">Phone:</strong> {selectedWorker.nextOfKin.primaryPhone}</div>
                   <div><strong className="text-amber-800">Address:</strong> {selectedWorker.nextOfKin.residentialAddress}, {selectedWorker.nextOfKin.stateOfResidence} State</div>
                   <div><strong className="text-amber-800">WhatsApp:</strong> {selectedWorker.nextOfKin.whatsappNumber}</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Returnee Profile Detail Modal */}
+        {selectedReturnee && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 overflow-y-auto">
+            <div className="bg-white rounded-2xl shadow-2xl max-w-3xl w-full p-8 space-y-6 max-h-[90vh] overflow-y-auto">
+              <div className="flex justify-between items-center border-b border-slate-200 pb-4">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="px-2.5 py-0.5 rounded-full bg-teal-100 text-teal-800 text-[11px] font-bold">
+                      Returned Citizen
+                    </span>
+                    <span className="text-xs text-slate-500">Registered: {selectedReturnee.registrationDate}</span>
+                  </div>
+                  <h3 className="text-xl font-bold text-slate-900 mt-1">
+                    {selectedReturnee.personal.surname} {selectedReturnee.personal.firstName} {selectedReturnee.personal.otherNames || ''}
+                  </h3>
+                  <p className="text-xs text-teal-700 font-mono font-bold">ID: {selectedReturnee.id}</p>
+                </div>
+                <div className="flex items-center space-x-2">
+                  <a
+                    href={`tel:${selectedReturnee.personal.phone}`}
+                    className="bg-emerald-700 hover:bg-emerald-800 text-white px-3 py-1.5 rounded-lg text-xs font-bold flex items-center cursor-pointer shadow-sm"
+                  >
+                    <Phone className="w-3.5 h-3.5 mr-1.5" /> Call Citizen
+                  </a>
+                  {selectedReturnee.personal.whatsapp && (
+                    <a
+                      href={`https://wa.me/${selectedReturnee.personal.whatsapp.replace(/[^0-9]/g, '')}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="bg-teal-600 hover:bg-teal-700 text-white px-3 py-1.5 rounded-lg text-xs font-bold flex items-center cursor-pointer shadow-sm"
+                    >
+                      <MessageSquare className="w-3.5 h-3.5 mr-1.5" /> WhatsApp
+                    </a>
+                  )}
+                  <button
+                    onClick={() => setSelectedReturnee(null)}
+                    className="bg-slate-200 hover:bg-slate-300 text-slate-800 px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer"
+                  >
+                    Close
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                {/* 1. Personal & Contact */}
+                <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-2">
+                  <div className="font-bold text-slate-900 border-b border-slate-200 pb-1 flex items-center gap-1.5">
+                    <UserCheck className="w-4 h-4 text-teal-700" />
+                    Personal & Nigerian Contact
+                  </div>
+                  <div><strong className="text-slate-500">Gender / DOB:</strong> {selectedReturnee.personal.gender} ({selectedReturnee.personal.dateOfBirth || 'Not provided'})</div>
+                  <div><strong className="text-slate-500">State of Origin:</strong> {selectedReturnee.personal.stateOfOrigin || 'N/A'} {selectedReturnee.personal.lga ? `(${selectedReturnee.personal.lga} LGA)` : ''}</div>
+                  <div><strong className="text-slate-500">Active Nigerian Phone:</strong> <span className="font-mono font-bold text-emerald-800">{selectedReturnee.personal.phone}</span></div>
+                  <div><strong className="text-slate-500">WhatsApp:</strong> <span className="font-mono text-teal-700">{selectedReturnee.personal.whatsapp || selectedReturnee.personal.phone}</span></div>
+                  <div><strong className="text-slate-500">Current Nigerian Residence:</strong> {selectedReturnee.personal.currentResidenceState} State</div>
+                  <div><strong className="text-slate-500">Address / Landmark:</strong> {selectedReturnee.personal.currentAddress || 'N/A'}</div>
+                  {selectedReturnee.personal.email && (
+                    <div><strong className="text-slate-500">Email:</strong> {selectedReturnee.personal.email}</div>
+                  )}
+                </div>
+
+                {/* 2. Saudi Arabia Work History */}
+                <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-2">
+                  <div className="font-bold text-slate-900 border-b border-slate-200 pb-1 flex items-center gap-1.5">
+                    <Clock className="w-4 h-4 text-teal-700" />
+                    Saudi Work History
+                  </div>
+                  <div><strong className="text-slate-500">City in Saudi Arabia:</strong> {selectedReturnee.saudiHistory.saudiCity}</div>
+                  <div><strong className="text-slate-500">Occupation in Saudi:</strong> {selectedReturnee.saudiHistory.occupationInSaudi || 'N/A'}</div>
+                  <div><strong className="text-slate-500">Year Returned:</strong> {selectedReturnee.saudiHistory.yearReturned}</div>
+                  <div><strong className="text-slate-500">Duration in Saudi:</strong> {selectedReturnee.saudiHistory.durationInSaudi || 'N/A'}</div>
+                  <div><strong className="text-slate-500">Former Passport No:</strong> {selectedReturnee.saudiHistory.passportNumber || 'N/A'}</div>
+                </div>
+              </div>
+
+              {/* Unpaid benefits / claims */}
+              {selectedReturnee.saudiHistory.hasPendingClaims && (
+                <div className="bg-amber-50 p-4 rounded-xl border border-amber-200 text-xs space-y-1.5">
+                  <div className="font-bold text-amber-900 flex items-center gap-1.5">
+                    <AlertTriangle className="w-4 h-4 text-amber-600" />
+                    Pending Claims / Unpaid Saudi Salaries or Gratuity Reported
+                  </div>
+                  <p className="text-amber-800 font-medium">
+                    {selectedReturnee.saudiHistory.pendingClaimsDescription || 'Citizen indicated unpaid wages or end-of-service entitlements from Saudi employer.'}
+                  </p>
+                </div>
+              )}
+
+              {/* 3. Reintegration & Support */}
+              <div className="bg-blue-50/70 p-4 rounded-xl border border-blue-200 text-xs space-y-2">
+                <div className="font-bold text-blue-900 border-b border-blue-200 pb-1 flex items-center gap-1.5">
+                  <HeartHandshake className="w-4 h-4 text-blue-700" />
+                  Reintegration Needs & Skills
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <div><strong className="text-blue-800">Current Employment in Nigeria:</strong> {selectedReturnee.reintegration.currentEmploymentStatus}</div>
+                  <div><strong className="text-blue-800">Skills / Trade Expertise:</strong> {selectedReturnee.reintegration.skillsOrTrade || 'General'}</div>
+                  <div className="sm:col-span-2">
+                    <strong className="text-blue-800">Primary Support Requested:</strong>{' '}
+                    <span className="font-bold text-blue-900 underline">{selectedReturnee.reintegration.supportNeeded}</span>
+                  </div>
+                  {selectedReturnee.reintegration.notes && (
+                    <div className="sm:col-span-2 text-slate-700 bg-white/80 p-2.5 rounded-lg border border-blue-200">
+                      <strong>Citizen's Note:</strong> {selectedReturnee.reintegration.notes}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* 4. Next of Kin */}
+              <div className="bg-amber-50 p-4 rounded-xl border border-amber-200 text-xs space-y-2">
+                <div className="font-bold text-amber-900 border-b border-amber-200 pb-1">
+                  Alternative Family Contact / Next of Kin in Nigeria
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <div><strong className="text-amber-800">Full Name:</strong> {selectedReturnee.nextOfKin.fullName || 'N/A'} ({selectedReturnee.nextOfKin.relationship || 'N/A'})</div>
+                  <div>
+                    <strong className="text-amber-800">Phone:</strong>{' '}
+                    {selectedReturnee.nextOfKin.phone ? (
+                      <a href={`tel:${selectedReturnee.nextOfKin.phone}`} className="font-mono font-bold text-emerald-800 hover:underline">
+                        {selectedReturnee.nextOfKin.phone}
+                      </a>
+                    ) : 'N/A'}
+                  </div>
+                  <div className="sm:col-span-2"><strong className="text-amber-800">Town / Address:</strong> {selectedReturnee.nextOfKin.address || 'N/A'}</div>
                 </div>
               </div>
             </div>

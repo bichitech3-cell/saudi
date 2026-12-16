@@ -1,5 +1,5 @@
 import React from 'react';
-import { ShieldCheck, UserCheck, PhoneCall, FileText, Lock, Globe, Users, Award, AlertTriangle, CheckCircle2 } from 'lucide-react';
+import { ShieldCheck, UserCheck, PhoneCall, FileText, Lock, Globe, Users, Award, AlertTriangle, CheckCircle2, HeartHandshake } from 'lucide-react';
 
 interface HomeProps {
   setCurrentView: (view: string) => void;
@@ -30,21 +30,21 @@ export const Home: React.FC<HomeProps> = ({ setCurrentView }) => {
             <div className="flex flex-wrap gap-4 pt-4">
               <button
                 onClick={() => setCurrentView('register')}
-                className="bg-amber-400 hover:bg-amber-500 text-slate-900 font-bold px-8 py-4 rounded-xl shadow-lg hover:shadow-xl transition-all transform hover:-translate-y-0.5 flex items-center text-base"
+                className="bg-amber-400 hover:bg-amber-500 text-slate-900 font-bold px-8 py-4 rounded-xl shadow-lg hover:shadow-xl transition-all transform hover:-translate-y-0.5 flex items-center text-base cursor-pointer"
               >
                 <FileText className="w-5 h-5 mr-2" /> Register Now
               </button>
 
               <button
                 onClick={() => setCurrentView('emergency')}
-                className="bg-red-600 hover:bg-red-700 text-white font-bold px-8 py-4 rounded-xl shadow-lg hover:shadow-xl transition-all transform hover:-translate-y-0.5 flex items-center text-base"
+                className="bg-red-600 hover:bg-red-700 text-white font-bold px-8 py-4 rounded-xl shadow-lg hover:shadow-xl transition-all transform hover:-translate-y-0.5 flex items-center text-base cursor-pointer"
               >
                 <PhoneCall className="w-5 h-5 mr-2" /> Emergency Assistance
               </button>
 
               <button
                 onClick={() => setCurrentView('verify')}
-                className="bg-[#003B2B] hover:bg-[#002B1D] text-emerald-100 hover:text-white border border-emerald-500/50 font-semibold px-6 py-4 rounded-xl shadow transition-all flex items-center text-base"
+                className="bg-[#003B2B] hover:bg-[#002B1D] text-emerald-100 hover:text-white border border-emerald-500/50 font-semibold px-6 py-4 rounded-xl shadow transition-all flex items-center text-base cursor-pointer"
               >
                 <UserCheck className="w-5 h-5 mr-2 text-amber-300" /> Check Status
               </button>
@@ -97,11 +97,38 @@ export const Home: React.FC<HomeProps> = ({ setCurrentView }) => {
 
               <button
                 onClick={() => setCurrentView('worker-login')}
-                className="w-full bg-emerald-800 hover:bg-emerald-700 text-emerald-100 text-xs font-bold py-3 rounded-xl border border-emerald-600 transition-colors flex items-center justify-center"
+                className="w-full bg-emerald-800 hover:bg-emerald-700 text-emerald-100 text-xs font-bold py-3 rounded-xl border border-emerald-600 transition-colors flex items-center justify-center cursor-pointer"
               >
                 Already Registered? Access Worker Self-Service Portal &rarr;
               </button>
             </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Returnees Special Callout Banner */}
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 -mt-6 sm:-mt-8 relative z-20">
+        <div className="bg-gradient-to-r from-teal-950 via-emerald-900 to-slate-900 rounded-2xl p-6 sm:p-8 shadow-xl border border-emerald-500/30 text-white flex flex-col md:flex-row items-center justify-between gap-6">
+          <div className="space-y-2 max-w-2xl">
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-amber-400 text-slate-950 rounded-full text-xs font-black uppercase tracking-wider">
+              <HeartHandshake className="w-3.5 h-3.5" /> For Returned Citizens (Dawowa Daga Saudiyya)
+            </div>
+            <h3 className="text-xl sm:text-2xl font-black text-white tracking-tight">
+              Did You Return to Nigeria from Saudi Arabia?
+            </h3>
+            <p className="text-xs sm:text-sm text-emerald-100/90 leading-relaxed">
+              If you have come back home to Nigeria, please fill in your current Nigerian phone number, residential address, and support needs so the welfare liaison commission and empowerment initiatives can reach you when opportunities arise.
+            </p>
+          </div>
+
+          <div className="flex flex-col sm:flex-row gap-3 w-full md:w-auto shrink-0">
+            <button
+              onClick={() => setCurrentView('returnee-register')}
+              className="px-6 py-3.5 bg-amber-400 hover:bg-amber-300 active:bg-amber-500 text-slate-950 font-black rounded-xl text-sm shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <FileText className="w-4 h-4" />
+              Fill Returnee Information (Rajista) &rarr;
+            </button>
           </div>
         </div>
       </div>

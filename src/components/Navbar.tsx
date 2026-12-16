@@ -1,5 +1,5 @@
 import React from 'react';
-import { ShieldCheck, PhoneCall, UserCheck, FileText, Home as HomeIcon, Info, Mail, Lock, User } from 'lucide-react';
+import { ShieldCheck, PhoneCall, UserCheck, FileText, Home as HomeIcon, Info, Mail, Lock, User, HeartHandshake } from 'lucide-react';
 
 interface NavbarProps {
   currentView: string;
@@ -57,7 +57,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           <nav className="hidden md:flex items-center space-x-1 lg:space-x-2">
             <button
               onClick={() => setCurrentView('home')}
-              className={`px-3 py-2 rounded-lg text-sm font-medium transition-colors flex items-center ${
+              className={`px-3 py-2 rounded-lg text-sm font-medium transition-colors flex items-center cursor-pointer ${
                 currentView === 'home' ? 'bg-[#00553E] text-amber-300 shadow-inner' : 'text-emerald-100 hover:bg-[#00553E]'
               }`}
             >
@@ -66,7 +66,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
             <button
               onClick={() => setCurrentView('about')}
-              className={`px-3 py-2 rounded-lg text-sm font-medium transition-colors flex items-center ${
+              className={`px-3 py-2 rounded-lg text-sm font-medium transition-colors flex items-center cursor-pointer ${
                 currentView === 'about' ? 'bg-[#00553E] text-amber-300 shadow-inner' : 'text-emerald-100 hover:bg-[#00553E]'
               }`}
             >
@@ -75,7 +75,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
             <button
               onClick={() => setCurrentView('register')}
-              className={`px-3 py-2 rounded-lg text-sm font-medium transition-colors flex items-center ${
+              className={`px-3 py-2 rounded-lg text-sm font-medium transition-colors flex items-center cursor-pointer ${
                 currentView === 'register' ? 'bg-[#00553E] text-amber-300 shadow-inner' : 'text-emerald-100 hover:bg-[#00553E]'
               }`}
             >
@@ -83,8 +83,18 @@ export const Navbar: React.FC<NavbarProps> = ({
             </button>
 
             <button
+              onClick={() => setCurrentView('returnee-register')}
+              className={`px-3 py-2 rounded-lg text-sm font-medium transition-colors flex items-center cursor-pointer ${
+                currentView === 'returnee-register' ? 'bg-amber-400 text-slate-900 font-bold shadow-md' : 'text-amber-300 bg-[#004D38] hover:bg-[#00553E] border border-amber-400/40'
+              }`}
+              title="Registration form for Nigerians who came back from Saudi Arabia"
+            >
+              <HeartHandshake className="w-4 h-4 mr-1.5 text-amber-400" /> Returned Citizens
+            </button>
+
+            <button
               onClick={() => setCurrentView('verify')}
-              className={`px-3 py-2 rounded-lg text-sm font-medium transition-colors flex items-center ${
+              className={`px-3 py-2 rounded-lg text-sm font-medium transition-colors flex items-center cursor-pointer ${
                 currentView === 'verify' ? 'bg-[#00553E] text-amber-300 shadow-inner' : 'text-emerald-100 hover:bg-[#00553E]'
               }`}
             >
@@ -93,7 +103,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
             <button
               onClick={() => setCurrentView('emergency')}
-              className={`px-3 py-2 rounded-lg text-sm font-medium transition-colors flex items-center ${
+              className={`px-3 py-2 rounded-lg text-sm font-medium transition-colors flex items-center cursor-pointer ${
                 currentView === 'emergency' ? 'bg-amber-500 text-slate-900 font-bold shadow' : 'bg-red-600/90 text-white hover:bg-red-700'
               }`}
             >
@@ -102,7 +112,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
             <button
               onClick={() => setCurrentView('contact')}
-              className={`px-3 py-2 rounded-lg text-sm font-medium transition-colors flex items-center ${
+              className={`px-3 py-2 rounded-lg text-sm font-medium transition-colors flex items-center cursor-pointer ${
                 currentView === 'contact' ? 'bg-[#00553E] text-amber-300 shadow-inner' : 'text-emerald-100 hover:bg-[#00553E]'
               }`}
             >

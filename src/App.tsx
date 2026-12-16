@@ -15,6 +15,7 @@ import { ContactUs } from './components/ContactUs';
 import { WorkerPortal } from './components/WorkerPortal';
 import { AdminLogin } from './components/AdminLogin';
 import { AdminDashboard } from './components/AdminDashboard';
+import { ReturneeRegister } from './components/ReturneeRegister';
 import { AdminUser } from './types';
 
 export default function App() {
@@ -50,6 +51,9 @@ export default function App() {
         {currentView === 'home' && <Home setCurrentView={setCurrentView} />}
         {currentView === 'about' && <About />}
         {currentView === 'register' && <RegisterWizard />}
+        {currentView === 'returnee-register' && (
+          <ReturneeRegister onBackToHome={() => setCurrentView('home')} />
+        )}
         {currentView === 'verify' && <VerifyRegistration />}
         {currentView === 'emergency' && <EmergencyAssistance />}
         {currentView === 'contact' && <ContactUs />}

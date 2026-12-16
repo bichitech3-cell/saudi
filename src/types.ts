@@ -187,3 +187,45 @@ export interface AuditLog {
   details: string;
   ipAddress: string;
 }
+
+export interface ReturneeRecord {
+  id: string; // e.g. RET-2026-000001
+  registrationDate: string;
+  personal: {
+    surname: string;
+    firstName: string;
+    otherNames?: string;
+    gender: 'Male' | 'Female';
+    dateOfBirth: string;
+    stateOfOrigin: string;
+    lga?: string;
+    town?: string;
+    phone: string;
+    whatsapp?: string;
+    email?: string;
+    currentResidenceState: string;
+    currentAddress: string;
+  };
+  saudiHistory: {
+    passportNumber?: string;
+    saudiCity: string;
+    occupationInSaudi: string;
+    yearReturned: string;
+    durationInSaudi: string;
+    hasPendingClaims: boolean;
+    pendingClaimsDescription?: string;
+  };
+  reintegration: {
+    currentEmploymentStatus: 'Unemployed' | 'Employed' | 'Self-employed / Business' | 'Seeking Training';
+    skillsOrTrade: string;
+    supportNeeded: string;
+    notes?: string;
+  };
+  nextOfKin: {
+    fullName: string;
+    relationship: string;
+    phone: string;
+    address?: string;
+  };
+  status: 'Registered' | 'Contacted' | 'Assistance Provided';
+}

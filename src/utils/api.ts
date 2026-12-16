@@ -1,5 +1,5 @@
 import { INITIAL_ADMINS, INITIAL_AUDIT_LOGS } from '../data/seedData';
-import type { WorkerRecord, WelfareIncident, AdminUser, AuditLog } from '../types';
+import type { WorkerRecord, WelfareIncident, AdminUser, AuditLog, ReturneeRecord } from '../types';
 import { db } from './firebase';
 import { collection, doc, getDoc, getDocs, setDoc, deleteDoc, query } from 'firebase/firestore';
 
@@ -11,6 +11,8 @@ interface LocalStore {
   admins: AdminUser[];
   auditLogs: AuditLog[];
   nextWorkerSeq: number;
+  returnees: ReturneeRecord[];
+  nextReturneeSeq: number;
 }
 
 function getInitialStore(): LocalStore {
@@ -20,6 +22,8 @@ function getInitialStore(): LocalStore {
     admins: [...INITIAL_ADMINS],
     auditLogs: [...INITIAL_AUDIT_LOGS],
     nextWorkerSeq: 1,
+    returnees: [],
+    nextReturneeSeq: 1,
   };
 }
 
@@ -41,6 +45,8 @@ function loadStore(): LocalStore {
       admins: Array.isArray(parsed.admins) ? parsed.admins : initial.admins,
       auditLogs: Array.isArray(parsed.auditLogs) ? parsed.auditLogs : initial.auditLogs,
       nextWorkerSeq: typeof parsed.nextWorkerSeq === 'number' ? parsed.nextWorkerSeq : initial.nextWorkerSeq,
+      returnees: Array.isArray(parsed.returnees) ? parsed.returnees : initial.returnees,
+      nextReturneeSeq: typeof parsed.nextReturneeSeq === 'number' ? parsed.nextReturneeSeq : initial.nextReturneeSeq,
     };
   } catch {
     return getInitialStore();
@@ -120,6 +126,38 @@ async function fetchIncidentsFromFirestore(): Promise<WelfareIncident[]> {
   } catch (err) {
     console.error('Failed to fetch incidents from Firestore', err);
     return [];
+  }
+}
+
+async function saveReturneeToFirestore(returnee: ReturneeRecord): Promise<void> {
+  try {
+    const ref = doc(db, 'returnees', returnee.id);
+    await setDoc(ref, returnee);
+  } catch (err) {
+    console.error('Failed to save returnee to Firestore', err);
+  }
+}
+
+async function fetchReturneesFromFirestore(): Promise<ReturneeRecord[]> {
+  try {
+    const snap = await getDocs(collection(db, 'returnees'));
+    const list: ReturneeRecord[] = [];
+    snap.forEach(d => {
+      list.push(d.data() as ReturneeRecord);
+    });
+    return list;
+  } catch (err) {
+    console.error('Failed to fetch returnees from Firestore', err);
+    return [];
+  }
+}
+
+async function deleteReturneeFromFirestore(id: string): Promise<void> {
+  try {
+    const ref = doc(db, 'returnees', id);
+    await deleteDoc(ref);
+  } catch (err) {
+    console.error('Failed to delete returnee from Firestore', err);
   }
 }
 
@@ -352,18 +390,101 @@ export async function adminLogin(email: string, password: string): Promise<Admin
   throw new Error('Invalid administrator username or password');
 }
 
+export async function registerReturnee(formData: any): Promise<ReturneeRecord> {
+  const store = loadStore();
+
+  let firestoreReturnees: ReturneeRecord[] = [];
+  try {
+    firestoreReturnees = await fetchReturneesFromFirestore();
+  } catch {}
+
+  const allKnownReturnees = [...firestoreReturnees, ...(store.returnees || [])];
+  const maxSeq = allKnownReturnees.reduce((max, r) => {
+    const parts = (r.id || '').split('-');
+    const num = parseInt(parts[parts.length - 1] || '0', 10);
+    return Number.isNaN(num) ? max : Math.max(max, num);
+  }, 0);
+
+  const nextSeq = maxSeq + 1;
+  store.nextReturneeSeq = nextSeq + 1;
+
+  const year = new Date().getFullYear();
+  const id = `NWSA-RET-${year}-${nextSeq.toString().padStart(6, '0')}`;
+  const today = new Date().toISOString().split('T')[0];
+
+  const newReturnee: ReturneeRecord = {
+    id,
+    registrationDate: today,
+    status: 'Registered',
+    personal: {
+      surname: formData.personal?.surname?.trim() || '',
+      firstName: formData.personal?.firstName?.trim() || '',
+      otherNames: formData.personal?.otherNames?.trim() || '',
+      gender: formData.personal?.gender || 'Male',
+      dateOfBirth: formData.personal?.dateOfBirth || '',
+      stateOfOrigin: formData.personal?.stateOfOrigin || '',
+      lga: formData.personal?.lga || '',
+      town: formData.personal?.town || '',
+      phone: formData.personal?.phone?.trim() || '',
+      whatsapp: formData.personal?.whatsapp?.trim() || formData.personal?.phone?.trim() || '',
+      email: formData.personal?.email?.trim() || '',
+      currentResidenceState: formData.personal?.currentResidenceState || '',
+      currentAddress: formData.personal?.currentAddress || '',
+    },
+    saudiHistory: {
+      passportNumber: formData.saudiHistory?.passportNumber?.trim() || '',
+      saudiCity: formData.saudiHistory?.saudiCity || '',
+      occupationInSaudi: formData.saudiHistory?.occupationInSaudi || '',
+      yearReturned: formData.saudiHistory?.yearReturned || `${year}`,
+      durationInSaudi: formData.saudiHistory?.durationInSaudi || '',
+      hasPendingClaims: !!formData.saudiHistory?.hasPendingClaims,
+      pendingClaimsDescription: formData.saudiHistory?.pendingClaimsDescription || '',
+    },
+    reintegration: {
+      currentEmploymentStatus: formData.reintegration?.currentEmploymentStatus || 'Unemployed',
+      skillsOrTrade: formData.reintegration?.skillsOrTrade || '',
+      supportNeeded: formData.reintegration?.supportNeeded || '',
+      notes: formData.reintegration?.notes || '',
+    },
+    nextOfKin: {
+      fullName: formData.nextOfKin?.fullName || '',
+      relationship: formData.nextOfKin?.relationship || '',
+      phone: formData.nextOfKin?.phone || '',
+      address: formData.nextOfKin?.address || '',
+    },
+  };
+
+  if (!store.returnees) store.returnees = [];
+  store.returnees.unshift(newReturnee);
+  appendAudit(store, 'Citizen Self-Service', 'REGISTER_RETURNEE', `New returnee registered with ID ${id}`, id);
+  saveStore(store);
+
+  // Background sync with Firestore and server
+  await saveReturneeToFirestore(newReturnee);
+  tryApiFetch('/api/returnees', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(newReturnee),
+  }).catch(() => {});
+
+  return newReturnee;
+}
+
 export async function fetchAdminDashboardData(): Promise<{
   workers: WorkerRecord[];
   incidents: WelfareIncident[];
+  returnees: ReturneeRecord[];
   stats: any;
   auditLogs: AuditLog[];
 }> {
   // Fetch from Firestore, API, and LocalStore and combine
-  const [firestoreWorkers, firestoreIncidents, apiWRes, apiIRes, apiAudRes] = await Promise.all([
+  const [firestoreWorkers, firestoreIncidents, firestoreReturnees, apiWRes, apiIRes, apiRRes, apiAudRes] = await Promise.all([
     fetchWorkersFromFirestore(),
     fetchIncidentsFromFirestore(),
+    fetchReturneesFromFirestore(),
     tryApiFetch<WorkerRecord[]>('/api/workers'),
     tryApiFetch<WelfareIncident[]>('/api/incidents'),
+    tryApiFetch<ReturneeRecord[]>('/api/returnees'),
     tryApiFetch<AuditLog[]>('/api/audit-logs'),
   ]);
 
@@ -385,6 +506,14 @@ export async function fetchAdminDashboardData(): Promise<{
   firestoreIncidents.forEach(i => incidentMap.set(i.id, i));
   const incidents = Array.from(incidentMap.values());
 
+  const returneeMap = new Map<string, ReturneeRecord>();
+  (store.returnees || []).forEach(r => returneeMap.set(r.id, r));
+  if (apiRRes.handled) {
+    apiRRes.data.forEach(r => returneeMap.set(r.id, r));
+  }
+  firestoreReturnees.forEach(r => returneeMap.set(r.id, r));
+  const returnees = Array.from(returneeMap.values());
+
   const auditLogs = apiAudRes.handled ? apiAudRes.data : store.auditLogs;
 
   const statesMap: Record<string, number> = {};
@@ -399,6 +528,7 @@ export async function fetchAdminDashboardData(): Promise<{
   return {
     workers,
     incidents,
+    returnees,
     stats: {
       totalWorkers: workers.length,
       maleWorkers: workers.filter(w => w.personal?.gender === 'Male').length,
@@ -407,6 +537,7 @@ export async function fetchAdminDashboardData(): Promise<{
       unemployedWorkers: workers.filter(w => w.employment?.employmentStatus === 'Unemployed').length,
       welfareCases: workers.filter(w => w.hasWelfareIssue).length,
       emergencyCasesCount: incidents.filter(i => i.status !== 'Resolved' && i.status !== 'Closed').length,
+      totalReturnees: returnees.length,
       statesDistribution: statesMap,
       regionsDistribution: regionsMap,
     },
@@ -454,4 +585,45 @@ export async function updateWorkerRecord(id: string, updatedWorker: WorkerRecord
   }).catch(() => {});
 
   return finalWorker;
+}
+
+export async function deleteReturneeRecord(id: string): Promise<void> {
+  const store = loadStore();
+  if (store.returnees) {
+    const index = store.returnees.findIndex(r => r.id.toLowerCase() === id.toLowerCase());
+    if (index !== -1) {
+      store.returnees.splice(index, 1);
+      saveStore(store);
+    }
+  }
+
+  await deleteReturneeFromFirestore(id);
+  tryApiFetch(`/api/returnees/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  }).catch(() => {});
+}
+
+export async function updateReturneeRecord(id: string, updated: ReturneeRecord): Promise<ReturneeRecord> {
+  const store = loadStore();
+  if (!store.returnees) store.returnees = [];
+  const index = store.returnees.findIndex(r => r.id.toLowerCase() === id.toLowerCase());
+  const finalRecord: ReturneeRecord = { ...updated, id };
+
+  if (index !== -1) {
+    store.returnees[index] = finalRecord;
+  } else {
+    store.returnees.unshift(finalRecord);
+  }
+
+  appendAudit(store, 'Portal Officer / Admin', 'UPDATE_RETURNEE', `Updated returnee record ${id}`, id);
+  saveStore(store);
+
+  await saveReturneeToFirestore(finalRecord);
+  tryApiFetch(`/api/returnees/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(finalRecord),
+  }).catch(() => {});
+
+  return finalRecord;
 }

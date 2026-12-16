@@ -3,7 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { INITIAL_WORKERS, INITIAL_INCIDENTS, INITIAL_ADMINS, INITIAL_AUDIT_LOGS } from './src/data/seedData.ts';
-import type { WorkerRecord, WelfareIncident, AdminUser, AuditLog } from './src/types.ts';
+import type { WorkerRecord, WelfareIncident, AdminUser, AuditLog, ReturneeRecord } from './src/types.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -23,12 +23,20 @@ async function startServer() {
         const i = Array.isArray(data.incidents) ? data.incidents : [...INITIAL_INCIDENTS];
         const ad = Array.isArray(data.admins) ? data.admins : [...INITIAL_ADMINS];
         const al = Array.isArray(data.auditLogs) ? data.auditLogs : [...INITIAL_AUDIT_LOGS];
+        const ret: ReturneeRecord[] = Array.isArray(data.returnees) ? data.returnees : [];
         const maxSeq = w.reduce((max: number, item: any) => {
           const num = parseInt((item.id || '').split('-').pop() || '0', 10);
           return Number.isNaN(num) ? max : Math.max(max, num);
         }, 0);
         const seq = typeof data.nextWorkerSeq === 'number' ? Math.max(data.nextWorkerSeq, maxSeq + 1) : maxSeq + 1;
-        return { workers: w, incidents: i, admins: ad, auditLogs: al, nextWorkerSeq: seq };
+
+        const maxRetSeq = ret.reduce((max: number, item: any) => {
+          const num = parseInt((item.id || '').split('-').pop() || '0', 10);
+          return Number.isNaN(num) ? max : Math.max(max, num);
+        }, 0);
+        const retSeq = typeof data.nextReturneeSeq === 'number' ? Math.max(data.nextReturneeSeq, maxRetSeq + 1) : maxRetSeq + 1;
+
+        return { workers: w, incidents: i, admins: ad, auditLogs: al, nextWorkerSeq: seq, returnees: ret, nextReturneeSeq: retSeq };
       }
     } catch (err) {
       console.error('Error loading workers_db.json', err);
@@ -43,6 +51,8 @@ async function startServer() {
       admins: [...INITIAL_ADMINS],
       auditLogs: [...INITIAL_AUDIT_LOGS],
       nextWorkerSeq: maxSeq,
+      returnees: [],
+      nextReturneeSeq: 1,
     };
   };
 
@@ -52,12 +62,14 @@ async function startServer() {
   let admins: AdminUser[] = db.admins;
   let auditLogs: AuditLog[] = db.auditLogs;
   let nextWorkerSeq = db.nextWorkerSeq;
+  let returnees: ReturneeRecord[] = db.returnees;
+  let nextReturneeSeq = db.nextReturneeSeq;
 
   const savePersistentDb = () => {
     try {
       fs.writeFileSync(
         DB_FILE,
-        JSON.stringify({ workers, incidents, admins, auditLogs, nextWorkerSeq }, null, 2),
+        JSON.stringify({ workers, incidents, admins, auditLogs, nextWorkerSeq, returnees, nextReturneeSeq }, null, 2),
         'utf-8'
       );
     } catch (err) {
@@ -280,6 +292,93 @@ async function startServer() {
     res.json(incident);
   });
 
+  // 8.5 Returnees Endpoints
+  app.get('/api/returnees', (req, res) => {
+    const { search, state, status } = req.query;
+    let result = [...returnees];
+    if (search && typeof search === 'string') {
+      const q = search.toLowerCase();
+      result = result.filter(r =>
+        r.id.toLowerCase().includes(q) ||
+        r.personal.surname.toLowerCase().includes(q) ||
+        r.personal.firstName.toLowerCase().includes(q) ||
+        r.personal.phone.toLowerCase().includes(q) ||
+        (r.personal.whatsapp && r.personal.whatsapp.toLowerCase().includes(q)) ||
+        (r.personal.stateOfOrigin && r.personal.stateOfOrigin.toLowerCase().includes(q)) ||
+        (r.personal.currentResidenceState && r.personal.currentResidenceState.toLowerCase().includes(q)) ||
+        (r.saudiHistory.saudiCity && r.saudiHistory.saudiCity.toLowerCase().includes(q))
+      );
+    }
+    if (state && typeof state === 'string') {
+      result = result.filter(r =>
+        r.personal.currentResidenceState.toLowerCase() === state.toLowerCase() ||
+        r.personal.stateOfOrigin.toLowerCase() === state.toLowerCase()
+      );
+    }
+    if (status && typeof status === 'string') {
+      result = result.filter(r => r.status.toLowerCase() === status.toLowerCase());
+    }
+    res.json(result);
+  });
+
+  app.get('/api/returnees/:id', (req, res) => {
+    const ret = returnees.find(r => r.id.toLowerCase() === req.params.id.toLowerCase());
+    if (!ret) return res.status(404).json({ error: 'Returnee record not found' });
+    res.json(ret);
+  });
+
+  app.post('/api/returnees', (req, res) => {
+    try {
+      const data = req.body || {};
+      const year = new Date().getFullYear();
+      const id = data.id || `NWSA-RET-${year}-${(nextReturneeSeq++).toString().padStart(6, '0')}`;
+      
+      const newRet: ReturneeRecord = {
+        ...data,
+        id,
+        registrationDate: data.registrationDate || new Date().toISOString().split('T')[0],
+        status: data.status || 'Registered',
+      };
+
+      const existingIdx = returnees.findIndex(r => r.id.toLowerCase() === id.toLowerCase());
+      if (existingIdx !== -1) {
+        returnees[existingIdx] = newRet;
+      } else {
+        returnees.unshift(newRet);
+      }
+
+      logAudit('Citizen Self-Service', 'REGISTER_RETURNEE', `New returnee registered with ID ${id}`, id);
+      savePersistentDb();
+      res.status(201).json(newRet);
+    } catch (err: any) {
+      res.status(400).json({ error: err.message || 'Failed to register returnee' });
+    }
+  });
+
+  app.put('/api/returnees/:id', (req, res) => {
+    const { id } = req.params;
+    const index = returnees.findIndex(r => r.id.toLowerCase() === id.toLowerCase());
+    if (index === -1) return res.status(404).json({ error: 'Returnee record not found' });
+    returnees[index] = {
+      ...returnees[index],
+      ...req.body,
+      id: returnees[index].id,
+    };
+    logAudit('Admin Officer', 'UPDATE_RETURNEE', `Updated returnee record ${id}`, id);
+    savePersistentDb();
+    res.json(returnees[index]);
+  });
+
+  app.delete('/api/returnees/:id', (req, res) => {
+    const { id } = req.params;
+    const index = returnees.findIndex(r => r.id.toLowerCase() === id.toLowerCase());
+    if (index === -1) return res.status(404).json({ error: 'Returnee record not found' });
+    const removed = returnees.splice(index, 1)[0];
+    logAudit('Admin Officer', 'DELETE_RETURNEE', `Deleted returnee record ${id}`, id);
+    savePersistentDb();
+    res.json({ success: true, removed });
+  });
+
   // 9. Dashboard Statistics
   app.get('/api/stats', (req, res) => {
     const totalWorkers = workers.length;
@@ -289,6 +388,7 @@ async function startServer() {
     const unemployedWorkers = workers.filter(w => w.employment.employmentStatus === 'Unemployed').length;
     const welfareCases = workers.filter(w => w.hasWelfareIssue).length;
     const emergencyCasesCount = incidents.filter(i => i.status !== 'Resolved' && i.status !== 'Closed').length;
+    const totalReturnees = returnees.length;
 
     // State distribution
     const statesMap: Record<string, number> = {};
@@ -312,6 +412,7 @@ async function startServer() {
       unemployedWorkers,
       welfareCases,
       emergencyCasesCount,
+      totalReturnees,
       statesDistribution: statesMap,
       regionsDistribution: regionsMap,
     });
