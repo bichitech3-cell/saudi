@@ -1,5 +1,5 @@
 import React from 'react';
-import { ShieldCheck, PhoneCall, UserCheck, FileText, Home as HomeIcon, Info, Mail, Lock, User, HeartHandshake } from 'lucide-react';
+import { ShieldCheck, PhoneCall, UserCheck, FileText, Home as HomeIcon, Info, Mail, Lock, User, HeartHandshake, Pencil } from 'lucide-react';
 
 interface NavbarProps {
   currentView: string;
@@ -90,6 +90,16 @@ export const Navbar: React.FC<NavbarProps> = ({
               title="Registration form for Nigerians who came back from Saudi Arabia"
             >
               <HeartHandshake className="w-4 h-4 mr-1.5 text-amber-400" /> Returned Citizens
+            </button>
+
+            <button
+              onClick={() => setCurrentView('returnee-edit')}
+              className={`px-3 py-2 rounded-lg text-sm font-medium transition-colors flex items-center cursor-pointer ${
+                currentView === 'returnee-edit' ? 'bg-amber-400 text-slate-900 font-bold shadow-md' : 'text-amber-300 bg-[#004D38] hover:bg-[#00553E] border border-amber-400/40'
+              }`}
+              title="Edit your submitted returnee record"
+            >
+              <Pencil className="w-4 h-4 mr-1.5 text-amber-300" /> Edit Returnee
             </button>
 
             <button

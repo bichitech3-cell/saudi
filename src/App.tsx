@@ -16,6 +16,7 @@ import { WorkerPortal } from './components/WorkerPortal';
 import { AdminLogin } from './components/AdminLogin';
 import { AdminDashboard } from './components/AdminDashboard';
 import { ReturneeRegister } from './components/ReturneeRegister';
+import { ReturneeSelfService } from './components/ReturneeSelfService';
 import { AdminUser } from './types';
 
 export default function App() {
@@ -53,6 +54,9 @@ export default function App() {
         {currentView === 'register' && <RegisterWizard />}
         {currentView === 'returnee-register' && (
           <ReturneeRegister onBackToHome={() => setCurrentView('home')} />
+        )}
+        {currentView === 'returnee-edit' && (
+          <ReturneeSelfService onBackToHome={() => setCurrentView('home')} />
         )}
         {currentView === 'verify' && <VerifyRegistration />}
         {currentView === 'emergency' && <EmergencyAssistance />}
