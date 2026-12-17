@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { WorkerRecord } from '../types';
-import { registerWorker } from '../utils/api';
+import { registerWorker, checkWorkerDuplicate } from '../utils/api';
 import { RegistrationConfirmationModal } from './RegistrationConfirmationModal';
 import { ShieldCheck, ChevronRight, ChevronLeft, CheckCircle2, AlertCircle, Loader2, HelpCircle } from 'lucide-react';
 
@@ -151,7 +151,7 @@ export const RegisterWizard: React.FC = () => {
     }));
   };
 
-  const handleNext = () => {
+  const handleNext = async () => {
     if (loading) return;
     setErrorMsg('');
 
@@ -167,6 +167,25 @@ export const RegisterWizard: React.FC = () => {
       if (!formData.travel.passportNumber.trim()) {
         setErrorMsg('Please write your Nigerian Passport Number.');
         return;
+      }
+
+      setLoading(true);
+      try {
+        const dupCheck = await checkWorkerDuplicate({
+          passportNumber: formData.travel.passportNumber,
+          surname: formData.personal.surname,
+          firstName: formData.personal.firstName,
+          otherNames: formData.personal.otherNames,
+          dateOfBirth: formData.personal.dateOfBirth,
+        });
+        if (dupCheck.isDuplicate) {
+          setErrorMsg(dupCheck.message || 'Double entry not allowed: This worker is already registered.');
+          return;
+        }
+      } catch {
+        // Proceed if pre-check fails; final submission enforces strict check as well
+      } finally {
+        setLoading(false);
       }
     } else if (currentStep === 2) {
       const mobileDigits = formData.contact.primarySaudiMobile.replace(/\D/g, '');

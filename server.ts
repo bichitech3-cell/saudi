@@ -91,6 +91,85 @@ async function startServer() {
     auditLogs.unshift(newLog);
   };
 
+  const normalizePassport = (val?: string) => (val || '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+  const normalizeText = (val?: string) => (val || '').trim().toLowerCase().replace(/\s+/g, ' ');
+
+  const findDuplicateWorker = (data: any, excludeId?: string) => {
+    const exLower = excludeId?.trim().toLowerCase();
+    const candidates = exLower ? workers.filter(w => w.id.toLowerCase() !== exLower) : workers;
+
+    const passNorm = normalizePassport(data.travel?.passportNumber);
+    if (passNorm) {
+      const dupPass = candidates.find(w => normalizePassport(w.travel?.passportNumber) === passNorm);
+      if (dupPass) {
+        const name = `${dupPass.personal?.surname || ''} ${dupPass.personal?.firstName || ''}`.trim();
+        const displayPass = data.travel?.passportNumber?.trim().toUpperCase() || passNorm;
+        return `Double entry not allowed: A worker with Passport Number "${displayPass}" is already registered (Registration ID: ${dupPass.id}${name ? ` - ${name}` : ''}).`;
+      }
+    }
+
+    const s = normalizeText(data.personal?.surname);
+    const f = normalizeText(data.personal?.firstName);
+    const dob = (data.personal?.dateOfBirth || '').trim();
+    if (s && f && dob) {
+      const dupId = candidates.find(w => {
+        if ((w.personal?.dateOfBirth || '').trim() !== dob) return false;
+        const wSur = normalizeText(w.personal?.surname);
+        const wFirst = normalizeText(w.personal?.firstName);
+        return (wSur === s && wFirst === f) || (wSur === f && wFirst === s);
+      });
+      if (dupId) {
+        const existingPass = dupId.travel?.passportNumber || '';
+        return `Double entry not allowed: "${data.personal?.surname?.trim()} ${data.personal?.firstName?.trim()}" with Date of Birth "${dob}" is already registered (Registration ID: ${dupId.id}${existingPass ? `, Passport: ${existingPass}` : ''}).`;
+      }
+    }
+    return null;
+  };
+
+  const findDuplicateReturnee = (data: any, excludeId?: string) => {
+    const exLower = excludeId?.trim().toLowerCase();
+    const candidates = exLower ? returnees.filter(r => r.id.toLowerCase() !== exLower) : returnees;
+
+    const rawPass = data.passportNumber || data.saudiHistory?.passportNumber || '';
+    const passNorm = normalizePassport(rawPass);
+    if (passNorm) {
+      const dupPass = candidates.find(r => {
+        const rPass = normalizePassport(r.passportNumber || r.saudiHistory?.passportNumber);
+        return rPass && rPass === passNorm;
+      });
+      if (dupPass) {
+        const existingName = `${dupPass.personal?.surname || ''} ${dupPass.personal?.firstName || ''}`.trim();
+        const displayPass = rawPass.trim().toUpperCase() || passNorm;
+        return `Double entry not allowed: A returned citizen with Passport Number "${displayPass}" is already registered (Registration ID: ${dupPass.id}${existingName ? ` - ${existingName}` : ''}).`;
+      }
+    }
+
+    const s = normalizeText(data.surname || data.personal?.surname);
+    const f = normalizeText(data.firstName || data.personal?.firstName);
+    const o = normalizeText(data.otherNames || data.personal?.otherNames);
+    const gender = normalizeText(data.gender || data.personal?.gender || 'Male');
+
+    if (s && f) {
+      const inputNormal = [s, f, o].filter(Boolean).join(' ');
+      const inputSwapped = [f, s, o].filter(Boolean).join(' ');
+      const dupName = candidates.find(r => {
+        const rSur = normalizeText(r.personal?.surname);
+        const rFirst = normalizeText(r.personal?.firstName);
+        const rOther = normalizeText(r.personal?.otherNames);
+        const rFull = [rSur, rFirst, rOther].filter(Boolean).join(' ');
+        const rGender = normalizeText(r.personal?.gender);
+        return rGender === gender && (rFull === inputNormal || rFull === inputSwapped);
+      });
+      if (dupName) {
+        const existingPass = dupName.passportNumber || dupName.saudiHistory?.passportNumber || '';
+        const dispSur = (data.surname || data.personal?.surname || '').trim();
+        const dispFirst = (data.firstName || data.personal?.firstName || '').trim();
+        return `Double entry not allowed: "${dispSur} ${dispFirst}" (${data.gender || data.personal?.gender || 'Male'}) is already registered in the system (Registration ID: ${dupName.id}${existingPass ? `, Passport: ${existingPass}` : ''}).`;
+      }
+    }
+    return null;
+  };
+
   // API Routes
   
   // 1. Get all workers or search/filter
@@ -148,18 +227,20 @@ async function startServer() {
   app.post('/api/workers', (req, res) => {
     try {
       const data = req.body || {};
-      const passportNo = data.travel?.passportNumber?.trim();
-      if (passportNo) {
-        const duplicate = workers.find(w => w.travel.passportNumber.trim().toLowerCase() === passportNo.toLowerCase());
-        if (duplicate) {
-          return res.status(409).json({
-            error: `A worker with Passport Number ${passportNo} is already registered (Registration ID: ${duplicate.id}).`
-          });
+      const year = new Date().getFullYear();
+      const id = data.id || `NWSA-${year}-${(nextWorkerSeq++).toString().padStart(6, '0')}`;
+
+      if (data.id) {
+        const seqPart = parseInt(String(data.id).split('-').pop() || '0', 10);
+        if (!Number.isNaN(seqPart) && seqPart >= nextWorkerSeq) {
+          nextWorkerSeq = seqPart + 1;
         }
       }
 
-      const year = new Date().getFullYear();
-      const id = `NWSA-${year}-${(nextWorkerSeq++).toString().padStart(6, '0')}`;
+      const dupErr = findDuplicateWorker(data, id);
+      if (dupErr) {
+        return res.status(409).json({ error: dupErr });
+      }
       
       // Calculate age if DOB provided
       let age = 30;
@@ -171,23 +252,33 @@ async function startServer() {
         }
       }
 
+      const normalizedPassport = (data.travel?.passportNumber || '').trim().toUpperCase();
       const newWorker: WorkerRecord = {
-        id,
         ...data,
+        id,
         personal: {
           ...(data.personal || {}),
           age,
           passportPhoto: data.personal?.passportPhoto || 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150&auto=format&fit=crop&q=80',
         },
+        travel: {
+          ...(data.travel || {}),
+          passportNumber: normalizedPassport,
+        },
         declarationSigned: true,
-        declarationDate: new Date().toISOString().split('T')[0],
-        registrationDate: new Date().toISOString().split('T')[0],
-        status: 'Active',
-        hasWelfareIssue: false,
-        completionScore: 100,
+        declarationDate: data.declarationDate || new Date().toISOString().split('T')[0],
+        registrationDate: data.registrationDate || new Date().toISOString().split('T')[0],
+        status: data.status || 'Active',
+        hasWelfareIssue: Boolean(data.hasWelfareIssue),
+        completionScore: data.completionScore || 100,
       };
 
-      workers.unshift(newWorker);
+      const existingIdx = workers.findIndex(w => w.id.toLowerCase() === id.toLowerCase());
+      if (existingIdx !== -1) {
+        workers[existingIdx] = newWorker;
+      } else {
+        workers.unshift(newWorker);
+      }
       logAudit('Self-Service Portal', 'REGISTER_WORKER', `New worker registered successfully with ID ${id}`, id);
       savePersistentDb();
       res.status(201).json(newWorker);
@@ -204,11 +295,18 @@ async function startServer() {
       return res.status(404).json({ error: 'Worker not found' });
     }
 
-    workers[index] = {
+    const merged = {
       ...workers[index],
       ...req.body,
       id: workers[index].id, // preserve ID
     };
+
+    const dupErr = findDuplicateWorker(merged, workers[index].id);
+    if (dupErr) {
+      return res.status(409).json({ error: dupErr });
+    }
+
+    workers[index] = merged;
 
     logAudit('Admin Officer', 'UPDATE_WORKER', `Updated record for worker ${id}`, id);
     savePersistentDb();
@@ -332,6 +430,18 @@ async function startServer() {
       const data = req.body || {};
       const year = new Date().getFullYear();
       const id = data.id || `NWSA-RET-${year}-${(nextReturneeSeq++).toString().padStart(6, '0')}`;
+
+      if (data.id) {
+        const seqPart = parseInt(String(data.id).split('-').pop() || '0', 10);
+        if (!Number.isNaN(seqPart) && seqPart >= nextReturneeSeq) {
+          nextReturneeSeq = seqPart + 1;
+        }
+      }
+
+      const dupErr = findDuplicateReturnee(data, id);
+      if (dupErr) {
+        return res.status(409).json({ error: dupErr });
+      }
       
       const newRet: ReturneeRecord = {
         ...data,
@@ -359,11 +469,19 @@ async function startServer() {
     const { id } = req.params;
     const index = returnees.findIndex(r => r.id.toLowerCase() === id.toLowerCase());
     if (index === -1) return res.status(404).json({ error: 'Returnee record not found' });
-    returnees[index] = {
+
+    const merged = {
       ...returnees[index],
       ...req.body,
       id: returnees[index].id,
     };
+
+    const dupErr = findDuplicateReturnee(merged, returnees[index].id);
+    if (dupErr) {
+      return res.status(409).json({ error: dupErr });
+    }
+
+    returnees[index] = merged;
     logAudit('Admin Officer', 'UPDATE_RETURNEE', `Updated returnee record ${id}`, id);
     savePersistentDb();
     res.json(returnees[index]);

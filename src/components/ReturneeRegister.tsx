@@ -36,6 +36,7 @@ export const ReturneeRegister: React.FC<ReturneeRegisterProps> = ({ onBackToHome
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading) return;
     setErrorMsg(null);
 
     // Validation
@@ -132,7 +133,7 @@ export const ReturneeRegister: React.FC<ReturneeRegisterProps> = ({ onBackToHome
           <div className="mb-6 bg-red-50 border-l-4 border-red-500 p-4 rounded-r-xl flex items-start gap-3 shadow-sm">
             <AlertCircle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
             <div>
-              <h4 className="text-sm font-bold text-red-900">Please Complete the Form</h4>
+              <h4 className="text-sm font-bold text-red-900">Registration Blocked</h4>
               <p className="text-xs text-red-700 mt-0.5">{errorMsg}</p>
             </div>
           </div>
@@ -245,6 +246,14 @@ export const ReturneeRegister: React.FC<ReturneeRegisterProps> = ({ onBackToHome
               <p className="text-[11px] text-slate-500 mt-1">Enter your Nigerian passport number used during travel.</p>
             </div>
           </div>
+
+          {/* Inline Error Box right above Submit button */}
+          {errorMsg && (
+            <div className="bg-red-50 border-l-4 border-red-600 p-3.5 rounded-xl flex items-start gap-3 text-red-800 text-xs font-medium">
+              <AlertCircle className="w-4 h-4 shrink-0 text-red-600 mt-0.5" />
+              <span>{errorMsg}</span>
+            </div>
+          )}
 
           {/* Submit Button */}
           <div className="pt-4 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-4">

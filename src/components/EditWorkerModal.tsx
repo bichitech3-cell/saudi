@@ -81,6 +81,7 @@ export const EditWorkerModal: React.FC<EditWorkerModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading) return;
     setErrorMsg('');
     setSuccessMsg('');
 
@@ -666,6 +667,13 @@ export const EditWorkerModal: React.FC<EditWorkerModalProps> = ({
                   className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-[#006A4E]"
                 />
               </div>
+            </div>
+          )}
+
+          {errorMsg && (
+            <div className="bg-red-50 border-l-4 border-red-600 p-3.5 rounded-xl flex items-center space-x-3 text-red-800 text-xs font-medium">
+              <AlertCircle className="w-4 h-4 shrink-0 text-red-600" />
+              <span>{errorMsg}</span>
             </div>
           )}
 

@@ -199,28 +199,182 @@ async function tryApiFetch<T>(
   }
 }
 
-export async function registerWorker(formData: any): Promise<WorkerRecord> {
-  const store = loadStore();
+// Duplicate-prevention normalization helpers
+export function normalizePassport(value?: string): string {
+  return (value || '').replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+}
 
-  const passportNo = formData.travel?.passportNumber?.trim();
-  if (passportNo) {
-    // Check duplicates across store
-    const duplicate = store.workers.find(
-      w => w.travel?.passportNumber?.trim().toLowerCase() === passportNo.toLowerCase()
+export function normalizeText(value?: string): string {
+  return (value || '').trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+async function getAllKnownWorkers(): Promise<WorkerRecord[]> {
+  const store = loadStore();
+  const [firestoreWorkers, apiRes] = await Promise.all([
+    fetchWorkersFromFirestore().catch(() => [] as WorkerRecord[]),
+    tryApiFetch<WorkerRecord[]>('/api/workers').catch(() => ({ handled: false as const })),
+  ]);
+
+  const map = new Map<string, WorkerRecord>();
+  store.workers.forEach(w => map.set(w.id, w));
+  if (apiRes.handled && Array.isArray(apiRes.data)) {
+    apiRes.data.forEach(w => map.set(w.id, w));
+  }
+  firestoreWorkers.forEach(w => map.set(w.id, w));
+  return Array.from(map.values());
+}
+
+async function getAllKnownReturnees(): Promise<ReturneeRecord[]> {
+  const store = loadStore();
+  const [firestoreReturnees, apiRes] = await Promise.all([
+    fetchReturneesFromFirestore().catch(() => [] as ReturneeRecord[]),
+    tryApiFetch<ReturneeRecord[]>('/api/returnees').catch(() => ({ handled: false as const })),
+  ]);
+
+  const map = new Map<string, ReturneeRecord>();
+  (store.returnees || []).forEach(r => map.set(r.id, r));
+  if (apiRes.handled && Array.isArray(apiRes.data)) {
+    apiRes.data.forEach(r => map.set(r.id, r));
+  }
+  firestoreReturnees.forEach(r => map.set(r.id, r));
+  return Array.from(map.values());
+}
+
+export async function checkWorkerDuplicate(params: {
+  passportNumber?: string;
+  surname?: string;
+  firstName?: string;
+  otherNames?: string;
+  dateOfBirth?: string;
+  excludeId?: string;
+}): Promise<{ isDuplicate: boolean; message?: string; existingWorker?: WorkerRecord }> {
+  const allKnownWorkers = await getAllKnownWorkers();
+  const excludeIdLower = params.excludeId?.trim().toLowerCase();
+  const candidates = excludeIdLower
+    ? allKnownWorkers.filter(w => w.id.toLowerCase() !== excludeIdLower)
+    : allKnownWorkers;
+
+  const inputPassNorm = normalizePassport(params.passportNumber);
+  if (inputPassNorm) {
+    const dupPass = candidates.find(
+      w => normalizePassport(w.travel?.passportNumber) === inputPassNorm
     );
-    if (duplicate) {
-      throw new Error(
-        `A worker with Passport Number ${passportNo} is already registered (Registration ID: ${duplicate.id}).`
-      );
+    if (dupPass) {
+      const name = `${dupPass.personal?.surname || ''} ${dupPass.personal?.firstName || ''}`.trim();
+      const displayPass = params.passportNumber?.trim().toUpperCase() || inputPassNorm;
+      return {
+        isDuplicate: true,
+        existingWorker: dupPass,
+        message: `Double entry not allowed: A worker with Passport Number "${displayPass}" is already registered (Registration ID: ${dupPass.id}${name ? ` - ${name}` : ''}). Duplicate entries cannot be submitted.`,
+      };
     }
   }
 
-  let firestoreWorkers: WorkerRecord[] = [];
-  try {
-    firestoreWorkers = await fetchWorkersFromFirestore();
-  } catch {}
+  const s = normalizeText(params.surname);
+  const f = normalizeText(params.firstName);
+  const dob = (params.dateOfBirth || '').trim();
+  if (s && f && dob) {
+    const dupIdentity = candidates.find(w => {
+      const wDob = (w.personal?.dateOfBirth || '').trim();
+      if (wDob !== dob) return false;
+      const wSur = normalizeText(w.personal?.surname);
+      const wFirst = normalizeText(w.personal?.firstName);
+      if (!wSur || !wFirst) return false;
+      const directMatch = wSur === s && wFirst === f;
+      const swappedMatch = wSur === f && wFirst === s;
+      return directMatch || swappedMatch;
+    });
 
-  const allKnownWorkers = [...firestoreWorkers, ...store.workers];
+    if (dupIdentity) {
+      const existingPass = dupIdentity.travel?.passportNumber || '';
+      return {
+        isDuplicate: true,
+        existingWorker: dupIdentity,
+        message: `Double entry not allowed: "${params.surname?.trim()} ${params.firstName?.trim()}" with Date of Birth "${dob}" is already registered (Registration ID: ${dupIdentity.id}${existingPass ? `, Passport: ${existingPass}` : ''}).`,
+      };
+    }
+  }
+
+  return { isDuplicate: false };
+}
+
+export async function checkReturneeDuplicate(params: {
+  passportNumber?: string;
+  surname?: string;
+  firstName?: string;
+  otherNames?: string;
+  gender?: string;
+  excludeId?: string;
+}): Promise<{ isDuplicate: boolean; message?: string; existingReturnee?: ReturneeRecord }> {
+  const allKnownReturnees = await getAllKnownReturnees();
+  const excludeIdLower = params.excludeId?.trim().toLowerCase();
+  const candidates = excludeIdLower
+    ? allKnownReturnees.filter(r => r.id.toLowerCase() !== excludeIdLower)
+    : allKnownReturnees;
+
+  const inputPassNorm = normalizePassport(params.passportNumber);
+  if (inputPassNorm) {
+    const dupPass = candidates.find(r => {
+      const existingNorm = normalizePassport(r.passportNumber || r.saudiHistory?.passportNumber);
+      return existingNorm && existingNorm === inputPassNorm;
+    });
+    if (dupPass) {
+      const existingName = `${dupPass.personal?.surname || ''} ${dupPass.personal?.firstName || ''}`.trim();
+      const displayPass = params.passportNumber?.trim().toUpperCase() || inputPassNorm;
+      return {
+        isDuplicate: true,
+        existingReturnee: dupPass,
+        message: `Double entry not allowed: A returned citizen with Passport Number "${displayPass}" is already registered (Registration ID: ${dupPass.id}${existingName ? ` - ${existingName}` : ''}).`,
+      };
+    }
+  }
+
+  const s = normalizeText(params.surname);
+  const f = normalizeText(params.firstName);
+  const o = normalizeText(params.otherNames);
+  const inputGender = normalizeText(params.gender || 'Male');
+
+  if (s && f) {
+    const inputNormal = [s, f, o].filter(Boolean).join(' ');
+    const inputSwapped = [f, s, o].filter(Boolean).join(' ');
+
+    const dupName = candidates.find(r => {
+      const rSur = normalizeText(r.personal?.surname);
+      const rFirst = normalizeText(r.personal?.firstName);
+      const rOther = normalizeText(r.personal?.otherNames);
+      const rFull = [rSur, rFirst, rOther].filter(Boolean).join(' ');
+      const rGender = normalizeText(r.personal?.gender);
+      return rGender === inputGender && (rFull === inputNormal || rFull === inputSwapped);
+    });
+
+    if (dupName) {
+      const existingPass = dupName.passportNumber || dupName.saudiHistory?.passportNumber || '';
+      return {
+        isDuplicate: true,
+        existingReturnee: dupName,
+        message: `Double entry not allowed: "${params.surname?.trim()} ${params.firstName?.trim()}" (${params.gender || 'Male'}) is already registered in the system (Registration ID: ${dupName.id}${existingPass ? `, Passport: ${existingPass}` : ''}).`,
+      };
+    }
+  }
+
+  return { isDuplicate: false };
+}
+
+export async function registerWorker(formData: any): Promise<WorkerRecord> {
+  const store = loadStore();
+  const allKnownWorkers = await getAllKnownWorkers();
+
+  const dupCheck = await checkWorkerDuplicate({
+    passportNumber: formData.travel?.passportNumber,
+    surname: formData.personal?.surname,
+    firstName: formData.personal?.firstName,
+    otherNames: formData.personal?.otherNames,
+    dateOfBirth: formData.personal?.dateOfBirth,
+  });
+  if (dupCheck.isDuplicate) {
+    throw new Error(dupCheck.message || 'Double entry not allowed: Worker already registered.');
+  }
+
   const maxSeq = allKnownWorkers.reduce((max, w) => {
     const parts = (w.id || '').split('-');
     const num = parseInt(parts[parts.length - 1] || '0', 10);
@@ -242,16 +396,24 @@ export async function registerWorker(formData: any): Promise<WorkerRecord> {
     }
   }
 
+  const normalizedPassport = (formData.travel?.passportNumber || '').trim().toUpperCase();
   const today = new Date().toISOString().split('T')[0];
   const newWorker: WorkerRecord = {
     id,
     ...formData,
     personal: {
       ...(formData.personal || {}),
+      surname: (formData.personal?.surname || '').trim(),
+      firstName: (formData.personal?.firstName || '').trim(),
+      otherNames: (formData.personal?.otherNames || '').trim(),
       age,
       passportPhoto:
         formData.personal?.passportPhoto ||
         'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=150&auto=format&fit=crop&q=80',
+    },
+    travel: {
+      ...(formData.travel || {}),
+      passportNumber: normalizedPassport,
     },
     declarationSigned: true,
     declarationDate: today,
@@ -265,12 +427,12 @@ export async function registerWorker(formData: any): Promise<WorkerRecord> {
   appendAudit(store, 'Self-Service Portal', 'REGISTER_WORKER', `New worker registered successfully with ID ${id}`, id);
   saveStore(store);
 
-  // Save to Firestore & Server API in background
+  // Save to Firestore & Server API
   await saveWorkerToFirestore(newWorker);
   tryApiFetch('/api/workers', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(formData),
+    body: JSON.stringify(newWorker),
   }).catch(() => {});
 
   return newWorker;
@@ -393,12 +555,25 @@ export async function adminLogin(email: string, password: string): Promise<Admin
 export async function registerReturnee(formData: any): Promise<ReturneeRecord> {
   const store = loadStore();
 
-  let firestoreReturnees: ReturneeRecord[] = [];
-  try {
-    firestoreReturnees = await fetchReturneesFromFirestore();
-  } catch {}
+  const passportNo = (formData.passportNumber || formData.saudiHistory?.passportNumber || '').trim().toUpperCase();
+  const surname = (formData.surname || formData.personal?.surname || '').trim();
+  const firstName = (formData.firstName || formData.personal?.firstName || '').trim();
+  const otherNames = (formData.otherNames || formData.personal?.otherNames || '').trim();
+  const gender = formData.gender || formData.personal?.gender || 'Male';
 
-  const allKnownReturnees = [...firestoreReturnees, ...(store.returnees || [])];
+  const dupCheck = await checkReturneeDuplicate({
+    passportNumber: passportNo,
+    surname,
+    firstName,
+    otherNames,
+    gender,
+  });
+  if (dupCheck.isDuplicate) {
+    throw new Error(dupCheck.message || 'Double entry not allowed: Returnee already registered.');
+  }
+
+  const allKnownReturnees = await getAllKnownReturnees();
+
   const maxSeq = allKnownReturnees.reduce((max, r) => {
     const parts = (r.id || '').split('-');
     const num = parseInt(parts[parts.length - 1] || '0', 10);
@@ -411,12 +586,6 @@ export async function registerReturnee(formData: any): Promise<ReturneeRecord> {
   const year = new Date().getFullYear();
   const id = `NWSA-RET-${year}-${nextSeq.toString().padStart(6, '0')}`;
   const today = new Date().toISOString().split('T')[0];
-
-  const passportNo = (formData.passportNumber || formData.saudiHistory?.passportNumber || '').trim();
-  const surname = (formData.surname || formData.personal?.surname || '').trim();
-  const firstName = (formData.firstName || formData.personal?.firstName || '').trim();
-  const otherNames = (formData.otherNames || formData.personal?.otherNames || '').trim();
-  const gender = formData.gender || formData.personal?.gender || 'Male';
 
   const newReturnee: ReturneeRecord = {
     id,
@@ -567,11 +736,27 @@ export async function deleteWorkerRecord(id: string): Promise<void> {
 }
 
 export async function updateWorkerRecord(id: string, updatedWorker: WorkerRecord): Promise<WorkerRecord> {
+  const dupCheck = await checkWorkerDuplicate({
+    passportNumber: updatedWorker.travel?.passportNumber,
+    surname: updatedWorker.personal?.surname,
+    firstName: updatedWorker.personal?.firstName,
+    otherNames: updatedWorker.personal?.otherNames,
+    dateOfBirth: updatedWorker.personal?.dateOfBirth,
+    excludeId: id,
+  });
+  if (dupCheck.isDuplicate) {
+    throw new Error(dupCheck.message || 'Double entry not allowed: Another worker already uses this passport number or identity.');
+  }
+
   const store = loadStore();
   const index = store.workers.findIndex(w => w.id.toLowerCase() === id.toLowerCase());
   const finalWorker: WorkerRecord = {
     ...updatedWorker,
     id, // preserve ID
+    travel: {
+      ...(updatedWorker.travel || {}),
+      passportNumber: (updatedWorker.travel?.passportNumber || '').trim().toUpperCase(),
+    },
   };
 
   if (index !== -1) {
@@ -611,10 +796,27 @@ export async function deleteReturneeRecord(id: string): Promise<void> {
 }
 
 export async function updateReturneeRecord(id: string, updated: ReturneeRecord): Promise<ReturneeRecord> {
+  const passportNo = (updated.passportNumber || updated.saudiHistory?.passportNumber || '').trim().toUpperCase();
+  const dupCheck = await checkReturneeDuplicate({
+    passportNumber: passportNo,
+    surname: updated.personal?.surname,
+    firstName: updated.personal?.firstName,
+    otherNames: updated.personal?.otherNames,
+    gender: updated.personal?.gender,
+    excludeId: id,
+  });
+  if (dupCheck.isDuplicate) {
+    throw new Error(dupCheck.message || 'Double entry not allowed: Another returnee already uses this passport number or identity.');
+  }
+
   const store = loadStore();
   if (!store.returnees) store.returnees = [];
   const index = store.returnees.findIndex(r => r.id.toLowerCase() === id.toLowerCase());
-  const finalRecord: ReturneeRecord = { ...updated, id };
+  const finalRecord: ReturneeRecord = {
+    ...updated,
+    id,
+    passportNumber: passportNo,
+  };
 
   if (index !== -1) {
     store.returnees[index] = finalRecord;
