@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { WorkerRecord, WelfareIncident, AdminUser, AuditLog, ReturneeRecord } from '../types';
 import { fetchAdminDashboardData, createIncident, deleteWorkerRecord, deleteReturneeRecord } from '../utils/api';
 import { EditWorkerModal } from './EditWorkerModal';
+import { EditReturneeModal } from './EditReturneeModal';
 import * as XLSX from 'xlsx';
 import {
   ShieldCheck, Users, AlertTriangle, FileSpreadsheet, Search, Filter,
@@ -47,6 +48,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ admin, onLogout,
     setWorkers(prev => prev.map(w => w.id === updated.id ? updated : w));
     if (selectedWorker && selectedWorker.id === updated.id) {
       setSelectedWorker(updated);
+    }
+  };
+
+  // Editing Returnee Modal
+  const [editingReturnee, setEditingReturnee] = useState<ReturneeRecord | null>(null);
+
+  const handleReturneeUpdated = (updated: ReturneeRecord) => {
+    setReturnees(prev => prev.map(r => r.id === updated.id ? updated : r));
+    if (selectedReturnee && selectedReturnee.id === updated.id) {
+      setSelectedReturnee(updated);
     }
   };
 
@@ -719,6 +730,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ admin, onLogout,
                                 <Eye className="w-3.5 h-3.5 mr-1" /> View
                               </button>
                               <button
+                                onClick={() => setEditingReturnee(r)}
+                                className="bg-amber-600 hover:bg-amber-700 text-white px-2.5 py-1.5 rounded-lg font-semibold flex items-center text-[11px] cursor-pointer"
+                                title="Edit and correct returnee record"
+                              >
+                                <Pencil className="w-3.5 h-3.5 mr-1" /> Edit
+                              </button>
+                              <button
                                 onClick={() => handleDeleteReturnee(r.id)}
                                 className="bg-red-600 hover:bg-red-700 text-white px-2.5 py-1.5 rounded-lg font-semibold flex items-center text-[11px] cursor-pointer"
                                 title="Delete record"
@@ -1022,6 +1040,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ admin, onLogout,
             isOpen={!!editingWorker}
             onClose={() => setEditingWorker(null)}
             onSave={handleWorkerUpdated}
+          />
+        )}
+
+        {/* Edit Returnee Modal */}
+        {editingReturnee && (
+          <EditReturneeModal
+            returnee={editingReturnee}
+            isOpen={!!editingReturnee}
+            onClose={() => setEditingReturnee(null)}
+            onSave={handleReturneeUpdated}
           />
         )}
       </div>
