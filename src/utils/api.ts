@@ -412,27 +412,34 @@ export async function registerReturnee(formData: any): Promise<ReturneeRecord> {
   const id = `NWSA-RET-${year}-${nextSeq.toString().padStart(6, '0')}`;
   const today = new Date().toISOString().split('T')[0];
 
+  const passportNo = (formData.passportNumber || formData.saudiHistory?.passportNumber || '').trim();
+  const surname = (formData.surname || formData.personal?.surname || '').trim();
+  const firstName = (formData.firstName || formData.personal?.firstName || '').trim();
+  const otherNames = (formData.otherNames || formData.personal?.otherNames || '').trim();
+  const gender = formData.gender || formData.personal?.gender || 'Male';
+
   const newReturnee: ReturneeRecord = {
     id,
     registrationDate: today,
     status: 'Registered',
+    passportNumber: passportNo,
     personal: {
-      surname: formData.personal?.surname?.trim() || '',
-      firstName: formData.personal?.firstName?.trim() || '',
-      otherNames: formData.personal?.otherNames?.trim() || '',
-      gender: formData.personal?.gender || 'Male',
+      surname,
+      firstName,
+      otherNames,
+      gender,
       dateOfBirth: formData.personal?.dateOfBirth || '',
       stateOfOrigin: formData.personal?.stateOfOrigin || '',
       lga: formData.personal?.lga || '',
       town: formData.personal?.town || '',
       phone: formData.personal?.phone?.trim() || '',
-      whatsapp: formData.personal?.whatsapp?.trim() || formData.personal?.phone?.trim() || '',
+      whatsapp: formData.personal?.whatsapp?.trim() || '',
       email: formData.personal?.email?.trim() || '',
       currentResidenceState: formData.personal?.currentResidenceState || '',
       currentAddress: formData.personal?.currentAddress || '',
     },
     saudiHistory: {
-      passportNumber: formData.saudiHistory?.passportNumber?.trim() || '',
+      passportNumber: passportNo,
       saudiCity: formData.saudiHistory?.saudiCity || '',
       occupationInSaudi: formData.saudiHistory?.occupationInSaudi || '',
       yearReturned: formData.saudiHistory?.yearReturned || `${year}`,
@@ -443,7 +450,7 @@ export async function registerReturnee(formData: any): Promise<ReturneeRecord> {
     reintegration: {
       currentEmploymentStatus: formData.reintegration?.currentEmploymentStatus || 'Unemployed',
       skillsOrTrade: formData.reintegration?.skillsOrTrade || '',
-      supportNeeded: formData.reintegration?.supportNeeded || '',
+      supportNeeded: formData.reintegration?.supportNeeded || 'General Reintegration',
       notes: formData.reintegration?.notes || '',
     },
     nextOfKin: {

@@ -117,7 +117,7 @@ export const Home: React.FC<HomeProps> = ({ setCurrentView }) => {
               Did You Return to Nigeria from Saudi Arabia?
             </h3>
             <p className="text-xs sm:text-sm text-emerald-100/90 leading-relaxed">
-              If you have come back home to Nigeria, please fill in your current Nigerian phone number, residential address, and support needs so the welfare liaison commission and empowerment initiatives can reach you when opportunities arise.
+              If you have come back home to Nigeria from Saudi Arabia (both men and females), simply enter your names and passport number to register your record in the national database.
             </p>
           </div>
 
@@ -127,7 +127,7 @@ export const Home: React.FC<HomeProps> = ({ setCurrentView }) => {
               className="px-6 py-3.5 bg-amber-400 hover:bg-amber-300 active:bg-amber-500 text-slate-950 font-black rounded-xl text-sm shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer"
             >
               <FileText className="w-4 h-4" />
-              Fill Returnee Information (Rajista) &rarr;
+              Register Names & Passport &rarr;
             </button>
           </div>
         </div>

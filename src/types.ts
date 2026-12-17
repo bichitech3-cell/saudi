@@ -189,43 +189,45 @@ export interface AuditLog {
 }
 
 export interface ReturneeRecord {
-  id: string; // e.g. RET-2026-000001
+  id: string; // e.g. NWSA-RET-2026-000001
   registrationDate: string;
+  passportNumber?: string;
   personal: {
     surname: string;
     firstName: string;
     otherNames?: string;
     gender: 'Male' | 'Female';
-    dateOfBirth: string;
-    stateOfOrigin: string;
+    dateOfBirth?: string;
+    stateOfOrigin?: string;
     lga?: string;
     town?: string;
-    phone: string;
+    phone?: string;
     whatsapp?: string;
     email?: string;
-    currentResidenceState: string;
-    currentAddress: string;
+    currentResidenceState?: string;
+    currentAddress?: string;
   };
-  saudiHistory: {
+  saudiHistory?: {
     passportNumber?: string;
-    saudiCity: string;
-    occupationInSaudi: string;
-    yearReturned: string;
-    durationInSaudi: string;
-    hasPendingClaims: boolean;
+    saudiCity?: string;
+    occupationInSaudi?: string;
+    yearReturned?: string;
+    durationInSaudi?: string;
+    hasPendingClaims?: boolean;
     pendingClaimsDescription?: string;
   };
-  reintegration: {
-    currentEmploymentStatus: 'Unemployed' | 'Employed' | 'Self-employed / Business' | 'Seeking Training';
-    skillsOrTrade: string;
-    supportNeeded: string;
+  reintegration?: {
+    currentEmploymentStatus?: 'Unemployed' | 'Employed' | 'Self-employed / Business' | 'Seeking Training';
+    skillsOrTrade?: string;
+    supportNeeded?: string;
     notes?: string;
   };
-  nextOfKin: {
-    fullName: string;
-    relationship: string;
-    phone: string;
+  nextOfKin?: {
+    fullName?: string;
+    relationship?: string;
+    phone?: string;
     address?: string;
   };
   status: 'Registered' | 'Contacted' | 'Assistance Provided';
 }
+

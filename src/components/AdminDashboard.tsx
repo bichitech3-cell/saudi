@@ -34,8 +34,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ admin, onLogout,
 
   // Filters & Search for Returnees
   const [returneeSearch, setReturneeSearch] = useState('');
-  const [returneeStateFilter, setReturneeStateFilter] = useState('');
-  const [returneeSupportFilter, setReturneeSupportFilter] = useState('');
+  const [returneeGenderFilter, setReturneeGenderFilter] = useState<'All' | 'Male' | 'Female'>('All');
 
   // Selected Detail Modals
   const [selectedWorker, setSelectedWorker] = useState<WorkerRecord | null>(null);
@@ -108,36 +107,21 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ admin, onLogout,
     return true;
   });
 
-  // Filtered Returnees (Nigerians returned from Saudi)
+  // Filtered Returnees (Nigerians returned from Saudi - names, passport & gender)
   const filteredReturnees = returnees.filter(r => {
     if (returneeSearch) {
       const q = returneeSearch.toLowerCase();
+      const passport = (r.passportNumber || r.saudiHistory?.passportNumber || '').toLowerCase();
       const match =
         r.id?.toLowerCase().includes(q) ||
         r.personal?.surname?.toLowerCase().includes(q) ||
         r.personal?.firstName?.toLowerCase().includes(q) ||
         (r.personal?.otherNames && r.personal?.otherNames.toLowerCase().includes(q)) ||
-        r.personal?.phone?.toLowerCase().includes(q) ||
-        (r.personal?.whatsapp && r.personal?.whatsapp.toLowerCase().includes(q)) ||
-        r.personal?.currentResidenceState?.toLowerCase().includes(q) ||
-        r.personal?.stateOfOrigin?.toLowerCase().includes(q) ||
-        r.saudiHistory?.saudiCity?.toLowerCase().includes(q) ||
-        r.saudiHistory?.occupationInSaudi?.toLowerCase().includes(q) ||
-        r.reintegration?.skillsOrTrade?.toLowerCase().includes(q) ||
-        r.reintegration?.supportNeeded?.toLowerCase().includes(q) ||
-        r.nextOfKin?.fullName?.toLowerCase().includes(q);
+        passport.includes(q);
       if (!match) return false;
     }
-    if (returneeStateFilter) {
-      const st = returneeStateFilter.toLowerCase();
-      const resState = (r.personal?.currentResidenceState || '').toLowerCase();
-      const origState = (r.personal?.stateOfOrigin || '').toLowerCase();
-      if (resState !== st && origState !== st) return false;
-    }
-    if (returneeSupportFilter) {
-      if (!r.reintegration?.supportNeeded?.toLowerCase().includes(returneeSupportFilter.toLowerCase())) {
-        return false;
-      }
+    if (returneeGenderFilter !== 'All') {
+      if (r.personal?.gender?.toLowerCase() !== returneeGenderFilter.toLowerCase()) return false;
     }
     return true;
   });
@@ -242,26 +226,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ admin, onLogout,
     const ws6Data = returnees.map(r => ({
       'Returnee ID': r.id,
       'Registration Date': r.registrationDate,
-      'Full Name': `${r.personal?.surname} ${r.personal?.firstName} ${r.personal?.otherNames || ''}`.trim(),
-      'Gender': r.personal?.gender,
-      'Date of Birth': r.personal?.dateOfBirth,
-      'Nigerian Phone': r.personal?.phone,
-      'WhatsApp Number': r.personal?.whatsapp || r.personal?.phone,
-      'Email': r.personal?.email || '',
-      'State of Origin': r.personal?.stateOfOrigin,
-      'Current Residence State': r.personal?.currentResidenceState,
-      'Current Address': r.personal?.currentAddress,
-      'Former Saudi City': r.saudiHistory?.saudiCity,
-      'Occupation in Saudi': r.saudiHistory?.occupationInSaudi,
-      'Year Returned': r.saudiHistory?.yearReturned,
-      'Duration in Saudi': r.saudiHistory?.durationInSaudi,
-      'Pending Claims': r.saudiHistory?.hasPendingClaims ? `Yes: ${r.saudiHistory?.pendingClaimsDescription || ''}` : 'No',
-      'Employment in Nigeria': r.reintegration?.currentEmploymentStatus,
-      'Skills / Trade': r.reintegration?.skillsOrTrade,
-      'Support Requested': r.reintegration?.supportNeeded,
-      'Next of Kin Name': r.nextOfKin?.fullName || 'N/A',
-      'Next of Kin Phone': r.nextOfKin?.phone || 'N/A',
-      'Next of Kin Relationship': r.nextOfKin?.relationship || 'N/A',
+      'Passport Number': r.passportNumber || r.saudiHistory?.passportNumber || 'N/A',
+      'Surname': r.personal?.surname || '',
+      'First Name': r.personal?.firstName || '',
+      'Other Names': r.personal?.otherNames || '',
+      'Full Name': `${r.personal?.surname || ''} ${r.personal?.firstName || ''} ${r.personal?.otherNames || ''}`.trim(),
+      'Gender': r.personal?.gender || 'N/A',
       'Status': r.status,
     }));
     const ws6 = XLSX.utils.json_to_sheet(ws6Data);
@@ -620,7 +590,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ admin, onLogout,
                   </h3>
                 </div>
                 <p className="text-xs text-slate-600 mt-1">
-                  Nigerians returned from Saudi Arabia registered for government contact, empowerment programs, and consular support.
+                  Database of Nigerian citizens (both men and females) who returned from Saudi Arabia registered with their names and passport numbers.
                 </p>
               </div>
 
@@ -632,9 +602,43 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ admin, onLogout,
               </button>
             </div>
 
-            {/* Returnees Search & Filters Bar */}
-            <div className="p-6 border-b border-slate-200 bg-slate-50 grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <div className="relative">
+            {/* Gender Sub-Tabs: Both Men & Females */}
+            <div className="flex border-b border-slate-200 px-6 pt-4 bg-slate-50/80 space-x-6">
+              <button
+                onClick={() => setReturneeGenderFilter('All')}
+                className={`pb-3 text-xs font-bold border-b-2 transition-colors cursor-pointer ${
+                  returneeGenderFilter === 'All'
+                    ? 'border-teal-700 text-teal-800'
+                    : 'border-transparent text-slate-500 hover:text-slate-900'
+                }`}
+              >
+                All Returnees ({returnees.length})
+              </button>
+              <button
+                onClick={() => setReturneeGenderFilter('Male')}
+                className={`pb-3 text-xs font-bold border-b-2 transition-colors cursor-pointer ${
+                  returneeGenderFilter === 'Male'
+                    ? 'border-blue-600 text-blue-700'
+                    : 'border-transparent text-slate-500 hover:text-slate-900'
+                }`}
+              >
+                Men ({returnees.filter(r => r.personal?.gender === 'Male').length})
+              </button>
+              <button
+                onClick={() => setReturneeGenderFilter('Female')}
+                className={`pb-3 text-xs font-bold border-b-2 transition-colors cursor-pointer ${
+                  returneeGenderFilter === 'Female'
+                    ? 'border-pink-600 text-pink-700'
+                    : 'border-transparent text-slate-500 hover:text-slate-900'
+                }`}
+              >
+                Females ({returnees.filter(r => r.personal?.gender === 'Female').length})
+              </button>
+            </div>
+
+            {/* Returnees Search Bar */}
+            <div className="p-6 border-b border-slate-200 bg-slate-50">
+              <div className="relative max-w-md">
                 <span className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
                   <Search className="w-4 h-4" />
                 </span>
@@ -642,47 +646,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ admin, onLogout,
                   type="text"
                   value={returneeSearch}
                   onChange={e => setReturneeSearch(e.target.value)}
-                  placeholder="Search name, phone, WhatsApp, Saudi city, skill, ID..."
+                  placeholder="Search by citizen name, passport number, ID..."
                   className="w-full pl-9 pr-3.5 py-2 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-[#006A4E]"
                 />
-              </div>
-
-              <div>
-                <select
-                  value={returneeStateFilter}
-                  onChange={e => setReturneeStateFilter(e.target.value)}
-                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-[#006A4E]"
-                >
-                  <option value="">All Nigerian States of Residence</option>
-                  <option value="Kano">Kano</option>
-                  <option value="Kaduna">Kaduna</option>
-                  <option value="Lagos">Lagos</option>
-                  <option value="Abuja">FCT - Abuja</option>
-                  <option value="Oyo">Oyo</option>
-                  <option value="Borno">Borno</option>
-                  <option value="Sokoto">Sokoto</option>
-                  <option value="Katsina">Katsina</option>
-                  <option value="Jigawa">Jigawa</option>
-                  <option value="Bauchi">Bauchi</option>
-                  <option value="Anambra">Anambra</option>
-                  <option value="Edo">Edo</option>
-                  <option value="Rivers">Rivers</option>
-                </select>
-              </div>
-
-              <div>
-                <select
-                  value={returneeSupportFilter}
-                  onChange={e => setReturneeSupportFilter(e.target.value)}
-                  className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-[#006A4E]"
-                >
-                  <option value="">All Support Categories</option>
-                  <option value="Employment">Job Placement / Employment</option>
-                  <option value="Business">Small Business Grant / Loan</option>
-                  <option value="Training">Vocational Skills / Training</option>
-                  <option value="Unpaid">Unpaid Saudi Salaries / Claims</option>
-                  <option value="Medical">Medical / Welfare Assistance</option>
-                </select>
               </div>
             </div>
 
@@ -691,126 +657,79 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ admin, onLogout,
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
                   <tr className="bg-slate-100 text-slate-700 uppercase font-bold border-b border-slate-200">
-                    <th className="p-4">Returnee ID</th>
+                    <th className="p-4">Reg ID</th>
                     <th className="p-4">Full Name</th>
-                    <th className="p-4">Nigerian Contact</th>
-                    <th className="p-4">Current Residence</th>
-                    <th className="p-4">Saudi Experience</th>
-                    <th className="p-4">Skills & Support Needed</th>
-                    <th className="p-4 bg-amber-50 text-amber-900 border-x border-amber-200">Next of Kin</th>
+                    <th className="p-4">Gender</th>
+                    <th className="p-4">Passport Number</th>
+                    <th className="p-4">Registration Date</th>
+                    <th className="p-4">Status</th>
                     <th className="p-4 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200">
                   {filteredReturnees.length === 0 ? (
                     <tr>
-                      <td colSpan={8} className="p-8 text-center text-slate-500">
+                      <td colSpan={7} className="p-8 text-center text-slate-500">
                         No returned citizen records found matching your filters.
                       </td>
                     </tr>
                   ) : (
-                    filteredReturnees.map(r => (
-                      <tr key={r.id} className="hover:bg-slate-50/80 transition-colors">
-                        <td className="p-4 font-mono font-bold text-teal-800 whitespace-nowrap">
-                          {r.id}
-                        </td>
-                        <td className="p-4 whitespace-nowrap">
-                          <div className="font-bold text-slate-900">
-                            {r.personal.surname} {r.personal.firstName} {r.personal.otherNames || ''}
-                          </div>
-                          <div className="text-[11px] text-slate-500">
-                            {r.personal.gender} • Origin: {r.personal.stateOfOrigin || 'N/A'}
-                          </div>
-                        </td>
-                        <td className="p-4 whitespace-nowrap">
-                          <a
-                            href={`tel:${r.personal.phone}`}
-                            className="font-mono font-bold text-emerald-700 hover:underline flex items-center gap-1"
-                          >
-                            <Phone className="w-3 h-3 text-emerald-600" />
-                            {r.personal.phone}
-                          </a>
-                          {r.personal.whatsapp && (
-                            <a
-                              href={`https://wa.me/${r.personal.whatsapp.replace(/[^0-9]/g, '')}`}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="text-[11px] text-teal-600 hover:underline flex items-center gap-1 mt-0.5"
+                    filteredReturnees.map(r => {
+                      const passport = r.passportNumber || r.saudiHistory?.passportNumber || 'N/A';
+                      const fullName = `${r.personal?.surname || ''} ${r.personal?.firstName || ''} ${r.personal?.otherNames || ''}`.trim();
+                      return (
+                        <tr key={r.id} className="hover:bg-slate-50/80 transition-colors">
+                          <td className="p-4 font-mono font-bold text-teal-800 whitespace-nowrap">
+                            {r.id}
+                          </td>
+                          <td className="p-4 font-bold text-slate-900 whitespace-nowrap">
+                            {fullName}
+                          </td>
+                          <td className="p-4 whitespace-nowrap">
+                            <span
+                              className={`px-2.5 py-1 rounded-full font-bold text-[11px] ${
+                                r.personal?.gender === 'Female'
+                                  ? 'bg-pink-100 text-pink-800'
+                                  : 'bg-blue-100 text-blue-800'
+                              }`}
                             >
-                              <MessageSquare className="w-3 h-3 text-teal-600" />
-                              WhatsApp: {r.personal.whatsapp}
-                            </a>
-                          )}
-                        </td>
-                        <td className="p-4">
-                          <div className="font-semibold text-slate-800">
-                            {r.personal.currentResidenceState} State
-                          </div>
-                          <div className="text-[11px] text-slate-500 truncate max-w-[180px]">
-                            {r.personal.currentAddress || 'No street address specified'}
-                          </div>
-                        </td>
-                        <td className="p-4">
-                          <div className="font-medium text-slate-800">
-                            {r.saudiHistory.saudiCity} ({r.saudiHistory.occupationInSaudi || 'N/A'})
-                          </div>
-                          <div className="text-[11px] text-slate-500">
-                            Returned: <span className="font-semibold text-slate-700">{r.saudiHistory.yearReturned}</span>
-                            {r.saudiHistory.hasPendingClaims && (
-                              <span className="ml-1.5 px-1.5 py-0.5 rounded-sm bg-amber-100 text-amber-800 font-bold text-[10px]">
-                                Has Unpaid Claims
-                              </span>
-                            )}
-                          </div>
-                        </td>
-                        <td className="p-4">
-                          <div className="font-semibold text-blue-700">
-                            {r.reintegration.supportNeeded}
-                          </div>
-                          <div className="text-[11px] text-slate-500">
-                            Skills: {r.reintegration.skillsOrTrade || 'General'}
-                          </div>
-                        </td>
-                        <td className="p-4 bg-amber-50/60 border-x border-amber-200/80">
-                          {r.nextOfKin?.fullName ? (
-                            <div className="space-y-0.5 min-w-[180px]">
-                              <div className="font-bold text-slate-900">
-                                {r.nextOfKin.fullName}
-                                {r.nextOfKin.relationship && (
-                                  <span className="ml-1 px-1.5 py-0.5 rounded text-[10px] bg-amber-200/90 text-amber-900 font-semibold">
-                                    {r.nextOfKin.relationship}
-                                  </span>
-                                )}
-                              </div>
-                              <div className="text-slate-700 font-mono text-[11px] flex items-center">
-                                <Phone className="w-3 h-3 mr-1 text-amber-700 shrink-0" />
-                                <span>{r.nextOfKin.phone || 'No Phone'}</span>
-                              </div>
+                              {r.personal?.gender || 'N/A'}
+                            </span>
+                          </td>
+                          <td className="p-4 whitespace-nowrap">
+                            <span className="font-mono font-bold text-emerald-800 bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200">
+                              {passport}
+                            </span>
+                          </td>
+                          <td className="p-4 text-slate-600 whitespace-nowrap">
+                            {r.registrationDate}
+                          </td>
+                          <td className="p-4 whitespace-nowrap">
+                            <span className="px-2.5 py-1 rounded-full font-bold text-[10px] bg-emerald-100 text-emerald-800">
+                              {r.status || 'Registered'}
+                            </span>
+                          </td>
+                          <td className="p-4 text-right whitespace-nowrap">
+                            <div className="flex items-center justify-end space-x-1.5">
+                              <button
+                                onClick={() => setSelectedReturnee(r)}
+                                className="bg-teal-700 hover:bg-teal-800 text-white px-2.5 py-1.5 rounded-lg font-semibold flex items-center text-[11px] cursor-pointer"
+                                title="View full record"
+                              >
+                                <Eye className="w-3.5 h-3.5 mr-1" /> View
+                              </button>
+                              <button
+                                onClick={() => handleDeleteReturnee(r.id)}
+                                className="bg-red-600 hover:bg-red-700 text-white px-2.5 py-1.5 rounded-lg font-semibold flex items-center text-[11px] cursor-pointer"
+                                title="Delete record"
+                              >
+                                Delete
+                              </button>
                             </div>
-                          ) : (
-                            <span className="text-slate-400 italic">No contact provided</span>
-                          )}
-                        </td>
-                        <td className="p-4 text-right whitespace-nowrap">
-                          <div className="flex items-center justify-end space-x-1.5">
-                            <button
-                              onClick={() => setSelectedReturnee(r)}
-                              className="bg-teal-700 hover:bg-teal-800 text-white px-2.5 py-1.5 rounded-lg font-semibold flex items-center text-[11px] cursor-pointer"
-                              title="View full record"
-                            >
-                              <Eye className="w-3.5 h-3.5 mr-1" /> View
-                            </button>
-                            <button
-                              onClick={() => handleDeleteReturnee(r.id)}
-                              className="bg-red-600 hover:bg-red-700 text-white px-2.5 py-1.5 rounded-lg font-semibold flex items-center text-[11px] cursor-pointer"
-                              title="Delete record"
-                            >
-                              Delete
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))
+                          </td>
+                        </tr>
+                      );
+                    })
                   )}
                 </tbody>
               </table>
@@ -948,131 +867,78 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ admin, onLogout,
         )}
 
         {/* Returnee Profile Detail Modal */}
+        {/* Returnee Profile Detail Modal */}
         {selectedReturnee && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 overflow-y-auto">
-            <div className="bg-white rounded-2xl shadow-2xl max-w-3xl w-full p-8 space-y-6 max-h-[90vh] overflow-y-auto">
+            <div className="bg-white rounded-2xl shadow-2xl max-w-lg w-full p-6 sm:p-8 space-y-6">
               <div className="flex justify-between items-center border-b border-slate-200 pb-4">
                 <div>
                   <div className="flex items-center gap-2">
-                    <span className="px-2.5 py-0.5 rounded-full bg-teal-100 text-teal-800 text-[11px] font-bold">
-                      Returned Citizen
+                    <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                      selectedReturnee.personal?.gender === 'Female' ? 'bg-pink-100 text-pink-800' : 'bg-blue-100 text-blue-800'
+                    }`}>
+                      {selectedReturnee.personal?.gender === 'Female' ? 'Female Returnee (Mace)' : 'Male Returnee (Namiji)'}
                     </span>
                     <span className="text-xs text-slate-500">Registered: {selectedReturnee.registrationDate}</span>
                   </div>
                   <h3 className="text-xl font-bold text-slate-900 mt-1">
-                    {selectedReturnee.personal.surname} {selectedReturnee.personal.firstName} {selectedReturnee.personal.otherNames || ''}
+                    {`${selectedReturnee.personal?.surname || ''} ${selectedReturnee.personal?.firstName || ''} ${selectedReturnee.personal?.otherNames || ''}`.trim()}
                   </h3>
                   <p className="text-xs text-teal-700 font-mono font-bold">ID: {selectedReturnee.id}</p>
                 </div>
-                <div className="flex items-center space-x-2">
-                  <a
-                    href={`tel:${selectedReturnee.personal.phone}`}
-                    className="bg-emerald-700 hover:bg-emerald-800 text-white px-3 py-1.5 rounded-lg text-xs font-bold flex items-center cursor-pointer shadow-sm"
-                  >
-                    <Phone className="w-3.5 h-3.5 mr-1.5" /> Call Citizen
-                  </a>
-                  {selectedReturnee.personal.whatsapp && (
-                    <a
-                      href={`https://wa.me/${selectedReturnee.personal.whatsapp.replace(/[^0-9]/g, '')}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="bg-teal-600 hover:bg-teal-700 text-white px-3 py-1.5 rounded-lg text-xs font-bold flex items-center cursor-pointer shadow-sm"
-                    >
-                      <MessageSquare className="w-3.5 h-3.5 mr-1.5" /> WhatsApp
-                    </a>
-                  )}
-                  <button
-                    onClick={() => setSelectedReturnee(null)}
-                    className="bg-slate-200 hover:bg-slate-300 text-slate-800 px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer"
-                  >
-                    Close
-                  </button>
+                <button
+                  onClick={() => setSelectedReturnee(null)}
+                  className="bg-slate-200 hover:bg-slate-300 text-slate-800 px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer"
+                >
+                  Close
+                </button>
+              </div>
+
+              {/* Passport Number Card */}
+              <div className="bg-slate-900 text-white p-4 rounded-xl flex items-center justify-between shadow-inner">
+                <div>
+                  <div className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">
+                    Passport Number (Lambar Fasfo)
+                  </div>
+                  <div className="text-xl sm:text-2xl font-mono font-black text-emerald-400 tracking-wider">
+                    {selectedReturnee.passportNumber || selectedReturnee.saudiHistory?.passportNumber || 'N/A'}
+                  </div>
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-                {/* 1. Personal & Contact */}
-                <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-2">
-                  <div className="font-bold text-slate-900 border-b border-slate-200 pb-1 flex items-center gap-1.5">
-                    <UserCheck className="w-4 h-4 text-teal-700" />
-                    Personal & Nigerian Contact
-                  </div>
-                  <div><strong className="text-slate-500">Gender / DOB:</strong> {selectedReturnee.personal.gender} ({selectedReturnee.personal.dateOfBirth || 'Not provided'})</div>
-                  <div><strong className="text-slate-500">State of Origin:</strong> {selectedReturnee.personal.stateOfOrigin || 'N/A'} {selectedReturnee.personal.lga ? `(${selectedReturnee.personal.lga} LGA)` : ''}</div>
-                  <div><strong className="text-slate-500">Active Nigerian Phone:</strong> <span className="font-mono font-bold text-emerald-800">{selectedReturnee.personal.phone}</span></div>
-                  <div><strong className="text-slate-500">WhatsApp:</strong> <span className="font-mono text-teal-700">{selectedReturnee.personal.whatsapp || selectedReturnee.personal.phone}</span></div>
-                  <div><strong className="text-slate-500">Current Nigerian Residence:</strong> {selectedReturnee.personal.currentResidenceState} State</div>
-                  <div><strong className="text-slate-500">Address / Landmark:</strong> {selectedReturnee.personal.currentAddress || 'N/A'}</div>
-                  {selectedReturnee.personal.email && (
-                    <div><strong className="text-slate-500">Email:</strong> {selectedReturnee.personal.email}</div>
-                  )}
+              {/* Personal Details */}
+              <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 text-xs space-y-2">
+                <div className="flex justify-between border-b border-slate-200/60 pb-1.5">
+                  <span className="text-slate-500">Surname (Sunan Iyali):</span>
+                  <span className="font-bold text-slate-900">{selectedReturnee.personal?.surname || 'N/A'}</span>
                 </div>
-
-                {/* 2. Saudi Arabia Work History */}
-                <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-2">
-                  <div className="font-bold text-slate-900 border-b border-slate-200 pb-1 flex items-center gap-1.5">
-                    <Clock className="w-4 h-4 text-teal-700" />
-                    Saudi Work History
+                <div className="flex justify-between border-b border-slate-200/60 pb-1.5">
+                  <span className="text-slate-500">First Name (Sunan Farko):</span>
+                  <span className="font-bold text-slate-900">{selectedReturnee.personal?.firstName || 'N/A'}</span>
+                </div>
+                {selectedReturnee.personal?.otherNames && (
+                  <div className="flex justify-between border-b border-slate-200/60 pb-1.5">
+                    <span className="text-slate-500">Other Names:</span>
+                    <span className="font-medium text-slate-800">{selectedReturnee.personal.otherNames}</span>
                   </div>
-                  <div><strong className="text-slate-500">City in Saudi Arabia:</strong> {selectedReturnee.saudiHistory.saudiCity}</div>
-                  <div><strong className="text-slate-500">Occupation in Saudi:</strong> {selectedReturnee.saudiHistory.occupationInSaudi || 'N/A'}</div>
-                  <div><strong className="text-slate-500">Year Returned:</strong> {selectedReturnee.saudiHistory.yearReturned}</div>
-                  <div><strong className="text-slate-500">Duration in Saudi:</strong> {selectedReturnee.saudiHistory.durationInSaudi || 'N/A'}</div>
-                  <div><strong className="text-slate-500">Former Passport No:</strong> {selectedReturnee.saudiHistory.passportNumber || 'N/A'}</div>
+                )}
+                <div className="flex justify-between border-b border-slate-200/60 pb-1.5">
+                  <span className="text-slate-500">Gender:</span>
+                  <span className="font-bold text-slate-800">{selectedReturnee.personal?.gender || 'N/A'}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Status:</span>
+                  <span className="font-semibold text-emerald-700">{selectedReturnee.status || 'Registered'}</span>
                 </div>
               </div>
 
-              {/* Unpaid benefits / claims */}
-              {selectedReturnee.saudiHistory.hasPendingClaims && (
-                <div className="bg-amber-50 p-4 rounded-xl border border-amber-200 text-xs space-y-1.5">
-                  <div className="font-bold text-amber-900 flex items-center gap-1.5">
-                    <AlertTriangle className="w-4 h-4 text-amber-600" />
-                    Pending Claims / Unpaid Saudi Salaries or Gratuity Reported
-                  </div>
-                  <p className="text-amber-800 font-medium">
-                    {selectedReturnee.saudiHistory.pendingClaimsDescription || 'Citizen indicated unpaid wages or end-of-service entitlements from Saudi employer.'}
-                  </p>
-                </div>
-              )}
-
-              {/* 3. Reintegration & Support */}
-              <div className="bg-blue-50/70 p-4 rounded-xl border border-blue-200 text-xs space-y-2">
-                <div className="font-bold text-blue-900 border-b border-blue-200 pb-1 flex items-center gap-1.5">
-                  <HeartHandshake className="w-4 h-4 text-blue-700" />
-                  Reintegration Needs & Skills
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  <div><strong className="text-blue-800">Current Employment in Nigeria:</strong> {selectedReturnee.reintegration.currentEmploymentStatus}</div>
-                  <div><strong className="text-blue-800">Skills / Trade Expertise:</strong> {selectedReturnee.reintegration.skillsOrTrade || 'General'}</div>
-                  <div className="sm:col-span-2">
-                    <strong className="text-blue-800">Primary Support Requested:</strong>{' '}
-                    <span className="font-bold text-blue-900 underline">{selectedReturnee.reintegration.supportNeeded}</span>
-                  </div>
-                  {selectedReturnee.reintegration.notes && (
-                    <div className="sm:col-span-2 text-slate-700 bg-white/80 p-2.5 rounded-lg border border-blue-200">
-                      <strong>Citizen's Note:</strong> {selectedReturnee.reintegration.notes}
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {/* 4. Next of Kin */}
-              <div className="bg-amber-50 p-4 rounded-xl border border-amber-200 text-xs space-y-2">
-                <div className="font-bold text-amber-900 border-b border-amber-200 pb-1">
-                  Alternative Family Contact / Next of Kin in Nigeria
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  <div><strong className="text-amber-800">Full Name:</strong> {selectedReturnee.nextOfKin.fullName || 'N/A'} ({selectedReturnee.nextOfKin.relationship || 'N/A'})</div>
-                  <div>
-                    <strong className="text-amber-800">Phone:</strong>{' '}
-                    {selectedReturnee.nextOfKin.phone ? (
-                      <a href={`tel:${selectedReturnee.nextOfKin.phone}`} className="font-mono font-bold text-emerald-800 hover:underline">
-                        {selectedReturnee.nextOfKin.phone}
-                      </a>
-                    ) : 'N/A'}
-                  </div>
-                  <div className="sm:col-span-2"><strong className="text-amber-800">Town / Address:</strong> {selectedReturnee.nextOfKin.address || 'N/A'}</div>
-                </div>
+              <div className="flex justify-end">
+                <button
+                  onClick={() => setSelectedReturnee(null)}
+                  className="px-5 py-2.5 bg-slate-800 hover:bg-slate-900 text-white rounded-xl text-xs font-bold cursor-pointer transition-colors"
+                >
+                  Done
+                </button>
               </div>
             </div>
           </div>

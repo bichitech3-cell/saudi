@@ -302,17 +302,17 @@ async function startServer() {
         r.id.toLowerCase().includes(q) ||
         r.personal.surname.toLowerCase().includes(q) ||
         r.personal.firstName.toLowerCase().includes(q) ||
-        r.personal.phone.toLowerCase().includes(q) ||
-        (r.personal.whatsapp && r.personal.whatsapp.toLowerCase().includes(q)) ||
-        (r.personal.stateOfOrigin && r.personal.stateOfOrigin.toLowerCase().includes(q)) ||
-        (r.personal.currentResidenceState && r.personal.currentResidenceState.toLowerCase().includes(q)) ||
-        (r.saudiHistory.saudiCity && r.saudiHistory.saudiCity.toLowerCase().includes(q))
+        (r.personal.otherNames && r.personal.otherNames.toLowerCase().includes(q)) ||
+        (r.passportNumber && r.passportNumber.toLowerCase().includes(q)) ||
+        (r.saudiHistory?.passportNumber && r.saudiHistory.passportNumber.toLowerCase().includes(q)) ||
+        (r.personal.phone && r.personal.phone.toLowerCase().includes(q)) ||
+        (r.personal.stateOfOrigin && r.personal.stateOfOrigin.toLowerCase().includes(q))
       );
     }
     if (state && typeof state === 'string') {
       result = result.filter(r =>
-        r.personal.currentResidenceState.toLowerCase() === state.toLowerCase() ||
-        r.personal.stateOfOrigin.toLowerCase() === state.toLowerCase()
+        (r.personal?.currentResidenceState && r.personal.currentResidenceState.toLowerCase() === state.toLowerCase()) ||
+        (r.personal?.stateOfOrigin && r.personal.stateOfOrigin.toLowerCase() === state.toLowerCase())
       );
     }
     if (status && typeof status === 'string') {
